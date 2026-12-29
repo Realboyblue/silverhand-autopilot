@@ -1,0 +1,24 @@
+# Silverhand Autopilot acceptance ledger
+
+## 1.0.0-alpha.1
+
+| Check | Result |
+| --- | --- |
+| Source lineage | Independent controller frozen at RoadPilot 8aacabc, followed by this standalone split |
+| Automated checks | 423 passing, including synthetic car and motorcycle rollouts, Lua callbacks, simulated pad timing and isolated ZIP imports |
+| Local packaging | Explicit file list, byte reproducibility test, SHA-256 verified |
+| Standalone gameplay | Pending |
+| Public distribution | Held pending live results and a practical lane graph prerequisite |
+
+The parent project recorded a queue diagnostic on 8aacabc that ended at rest 3.82 m from its marker after 1,748 m and 122.98 s without recorded health loss. A later attempt ended in takeover. Both predate this split. Damage alone cannot count contacts. Neither run qualifies this version.
+
+## Gameplay validation
+
+Use a clean private profile and a backup. Log the revision, game build, graph identity, vehicle, profile, route class, original pin miss in XY and Z, elapsed time, distance, damage, interventions, contact evidence and result privately. Keep first attempts including failures. Publish only aggregate or synthetic evidence after review.
+
+- [ ] With companion mods absent, confirm parked activation, mode persistence, start refusal while moving or under native AutoDrive, car destination, bike destination and free roam leg changes.
+- [ ] Confirm second tap, steering, braking, Space, focus loss, map or overlay, player exit, new marker, changed vehicle, inactive host and stopped observer all end authority. Check neutral output and no automatic restart.
+- [ ] Verify original marker retained through combat visibility loss. Test same-deck stops, pin clearance at rest and downhill release. Require stationary neutral acknowledgement. A held brake on a slope needs takeover.
+- [ ] Sample blocked lanes, crossing pedestrians, oncoming cars, rear closures, short departures, no inbound road, unsupported decks, narrow splits, a hill and a straight after a hitch. Inspect recovery from fresh observation only.
+- [ ] Repeat with optional listeners individually and together. Observe one terminal event per trip and no secondary actuators. Confirm restoration after cancellation and after shutdown.
+- [ ] Exit, verify host processes, Unix socket and virtual input are gone, then restore the previous test profile. Verify the original installation remained unchanged.

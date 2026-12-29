@@ -1,0 +1,9 @@
+# Paths are relative to this file. Use a private, owner-only work directory.
+work = "./session"
+game = "./game"
+lanes = "./lanes.json"
+seconds = 3400
+# settings = "./UserSettings.json"  # optional Q camera exemption
+# For a nested game display only, set both fields and pass --outer-window.
+# nested_display = ":91"
+# nested_auth = "./auth"

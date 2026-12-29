@@ -1,0 +1,32 @@
+# Engineering handoff
+
+## Version 1.0.0-alpha.1
+
+Source lineage is Project Silverhand / RoadPilot silverhand-independent at 8aacabc. This is a separate codebase with a new CET ID and bindings. The production planner and feedback paths are retained. Only the lab speed override and pedal-lock experiment were removed from the driving policy. No external presentation code is assembled.
+
+### Where to start
+
+- `independent/observer.lua` captures frames, sweeps, surface surveys and a parked destination preview. `solo/trip.lua` owns CET hotkeys and lifecycle. `build.py` combines them with a single ordered dispatcher.
+- `solo/engine.py` owns one trip. `solo/routes.py`, `independent/network.py` and `solo/departure.py` select directed routes and parked manoeuvres. `independent/corridor.py` and `independent/lattice.py` test support and swept actors. `independent/pilot.py` supplies steering and pedals. `solo/style.py` applies profile and vehicle limits.
+- `independent/transport.py` and `independent/pad.py` implement local ownership. At 85 ms stale motion becomes neutral. Paired, live slow-frame surveys may keep a trip silent under the 600 ms freshness limit and 1.8 s absolute no-command bound. Resuming requires a new generation and two fresh decisions. A neutral probe needs the same physical goal and actuator acknowledgement.
+- The Pro changes include a 164 m high-speed reset where supported, measured brake pressure timing, a scoped return around a diverging lead, inward bevel recovery, stopped route retries, an upset response and a single resurvey after a qualifying skid. The failed trajectory stays failed.
+
+### Test and reproduce
+
+Run `python3 -B check.py -v`. For focused tests use `PYTHONPATH=solo:independent python3 -B -m unittest test_standalone test_pro_integration test_lease_lifecycle test_survey_lease test_skid test_upset test_rolling_sight test_extend_flank`. The older 12-row recovery test now checks 18 road rows through 164 m for the high-speed fixture. The separate low-speed case still requests 86 m.
+
+For a synthetic numerical drive, run `PYTHONPATH=solo:independent python3 -B -c "from scenarios import fixture; from rollout import run; print(run(fixture(2,'clear'),'johnny'))"`. The rollout uses simulated surfaces, traffic, sensor timing, delayed controls, and a numerical vehicle model. It does not predict real game outcomes reliably enough to award gameplay credit. Keep the next experiment tied to the failed decision before introducing training.
+
+### Host and local graph
+
+`launch.py` is the supervised entry point. An existing isolated lab can instead run `python3 -B independent/pad.py OUTER INNER --trip` and `python3 -B solo/engine.py` using absolute script paths and the same private working directory. Direct mode repeats the game window ID and uses `--trip-window`. The low-level pad expects the lab's future Unix timestamp in `end`, the host display and authority, and a nested display :91 with `auth` for nested mode. Both processes use `game/` and `lanes.json` relative to the private work directory, overridable through SILVERHAND_GAME and SILVERHAND_LANES. A lab-only `recording` marker plus an existing `logs/` directory enables per-trip capture. Keep it absent in ordinary use. The lab supervisor must stop both processes on exit.
+
+The graph is a JSON object with a lanes array. Each record has an integer id, flags, group, width in metres, points as ordered XYZ triples, incoming lane IDs, exits as arrays of target ID, metadata, sharp-turn flag, source station and target station, plus optional polygon XY pairs. See synthetic constructors in independent/test_network.py. Only use trusted geometry matching the installed game. The network loader checks continuity before linking. Geometry cannot prove present clearance.
+
+### Companion contract
+
+CET exports `GetMod('SilverhandAutopilot').isDriving(vehicleIdString)`. After host acknowledgement, optional listeners receive `onDriveEvent(event)` in their own protected calls. Each event carries v=1, controller=independent, trip token, string vehicle hash, profile, handling metadata and kind. A start is followed by optional blocked, clear, collision, recovery, combat, escape or pass cues and ends with arrival or stop. A cancelled pending request can send stop without start. The collision cue is a simultaneous health and velocity change. Escape marks the end of observed threat flags. Neither cue establishes a scored outcome.
+
+Handling v1 supplies profile metadata via `getResponse(id)`. No certified numeric response is available. Preserve measured local braking limits and stock numerical assumptions. Only the exact SilverhandDriverModelsStandIn tag can exclude a seated stand-in from traffic queries. An unavailable tag lookup retains the actor.
+
+The next task is the private gameplay matrix in PunchCard.md. Keep this package private until it passes and the graph requirement can be met by intended users.

@@ -1,0 +1,47 @@
+# Silverhand Autopilot
+
+**1.0.0-alpha.1 · private Linux / Proton preview for Cyberpunk 2077**
+
+Choose a street destination or tour without a pin. SilverhandAutopilot handles steering, throttle, braking, passing and recovery on supported cars and motorcycles. The game side observes the vehicle and road. A Python host plans a route and sends time-limited virtual gamepad commands. No other Silverhand product is required.
+
+**Stay ready to hold Space and take control.** A focus change, manual key, stalled observer or controller failure can release the vehicle in motion or on a slope. Heavy traffic, stacked roads, low grip and ambiguous pins can strand the planner. Full Send can use opposing lanes and shoulders, and may accept light side contact. Keep a backup and use an isolated test profile.
+
+## Requirements
+
+- A separate game installation or test profile with Cyber Engine Tweaks (CET) and a writable mod directory. Use a clean profile with one driving controller. Disable the legacy RoadPilot controller and other steering or automatic driving mods there.
+- A trusted local **directed lane graph** matching your game, supplied separately as `lanes.json`. This preview cannot plan live rides without it. The archive includes no map data, game files or extractor.
+- Linux host running Python 3.11 or newer, X11, libX11, xprop, joystick support, and user access to /dev/uinput. Disconnect other gamepads. Use the ordinary gamepad layout. The launcher targets the Steam X11 window class steam_app_1091500. Native Windows and Wayland-only operation are untested.
+- For the offline source tests, use Python, libX11 and the Lua 5.4 shared library. The Lua checks skip when that library is absent. No game, graph, network service or input device is needed for tests.
+
+## Install and launch
+
+1. Exit the game and any old driving host. Verify the ZIP using `sha256sum -c SilverhandAutopilot-1.0.0-alpha.1.zip.sha256` in the download directory. Extract to an empty staging folder. Keep an earlier working package and config separately.
+2. Copy the staged `bin` tree to the test game root. The only installed game file should be `bin/x64/plugins/cyber_engine_tweaks/mods/SilverhandAutopilot/init.lua`. Keep the staged `SilverhandAutopilot` folder outside the game. It contains the Linux host.
+3. In the host folder, copy `host.example.toml` to `host.local.toml`. Set `game`, `lanes` and `work`. Paths are relative to the config file. Pick a fresh private work directory. The launcher creates it with mode 0700. Optional `settings` points to the test profile's UserSettings.json for the Q camera exception.
+4. Run `python3 -B launch.py check`. This reads the graph and checks the installation path. It leaves the input device alone.
+5. Start the game normally in the test profile. Bind **Autopilot | Start / Stop** and **Autopilot | Precision / Johnny / Full Send** in CET, for example to `]` and `[`. Bind the cornering toggle if wanted. Close the overlay. Find the current game window ID using `xwininfo` and click the game window. In the host folder run `python3 -B launch.py run --window 0x12345` with your actual ID. Wait for **neutral** and **ready**. Keep this terminal open.
+6. For a nested Xephyr game, set `nested_display` and `nested_auth`, launch from the outer display, and pass both `--window INNER_ID` and `--outer-window OUTER_ID`. Both windows must keep focus. The launcher never starts Steam, copies saves or changes key bindings.
+
+## Ride and release
+
+Park on level ground in the driver's seat. Mark an exposed road at its centre or remove the marker for free roam. Close menus, release the controls, then tap Start / Stop once. Wait for the engaged notice. A parked pin warning is advisory. No native AutoDrive request is sent. Leave native AutoDrive off.
+
+- **Precision** uses conservative pace and line preferences. **Johnny** is the default. **Full Send** spends more of the measured road and braking distance. Cycle styles while parked before requesting a ride.
+- Loose corners starts enabled. Its toggle affects the next trip. Cinematic yaw control and a model-specific rotation pulse require supporting conditions. Bikes use separate dimensions and tuning. These are driving choices only.
+- Hold **Space** to brake and take over. Steering, braking, most keys, a second ride tap, focus loss, opening menus or the CET overlay, leaving the seat, or a vehicle change cancel the ride. Alt is exempt for view controls. Q is exempt only after verifying an unambiguous camera binding. Park and request a new trip after cancellation.
+- A new destination cancels the old trip. A pin temporarily hidden by combat can retain its original XYZ. A pin disappearing close to the destination permits terminal braking and a stationary neutral check. Arrival requires verified rest within 4 m horizontally and 2 m vertically of the original target. If the slope warning appears, hold Space and park manually.
+- Free roam chooses another directed leg at rest where possible. It can stop for takeover at a dead end. Trips are time-limited. The example host session ends after 3,400 seconds even if a vehicle is moving. Park and release early.
+
+## Privacy, compatibility and removal
+
+The host communicates locally through a Unix socket and small status files in this mod's folder. Latest vehicle pose, local entity IDs, marker coordinates, sensor samples, preference and error files can persist there. Status output can include ride identifiers and diagnostics. No upload, account, game archive or remote service is used. The regular launcher refuses a recording marker. The separate lab entry point can opt into local logs. Keep all runtime data private.
+
+Optional SilverhandDriverModels, SilverhandPersonality and SilverhandHandling receive best-effort version 1 events. They have no actuator access through this API. The handling profile is informational. Braking uses the driver's stock priors and live response bounds. Missing listeners are supported.
+
+To remove, hold Space, park, end the ride, stop the host with Ctrl+C and exit the game. Remove only the SilverhandAutopilot CET folder, its host folder and any dedicated work folder after checking their contents. Preserve your external graph and other mods. For rollback restore your known-good matching CET and host pair while the game is closed, or use the untouched original profile. A leftover driver.sock requires confirming the old host is stopped before choosing a fresh work folder.
+
+## Source and status
+
+Derived from Realboyblue's Project Silverhand / RoadPilot independent driver, revision `8aacabcabe78027e109af481a5d61d42a89ea0fc`. This split retains the directed planner, production vehicle policy and numerical simulator. It contains no other product's assets or runtime. Cyberpunk 2077 is a CD PROJEKT RED game. This is an unofficial project.
+
+From a source checkout run `python3 -B check.py`, then `python3 -B build.py` for the ZIP and SHA-256 in dist/. Use `python3 -B build.py --stage EMPTY_DIRECTORY` for just the game tree. The split has offline regression coverage. Separate live validation is pending. No citywide success rate, drift, escape or maximum-speed claim is established.

@@ -1,5 +1,10 @@
 # Silverhand Autopilot acceptance ledger
 
+## Observer experiment · 1.0.0-alpha.4-scan.1
+
+- [x] Original and candidate Lua scans gave the same ordered queries and sensor output in 32 synthetic cases. The long-range example needed 4 group constructions instead of 116, with 407 raycasts in both versions.
+- [ ] Compare in-game against frozen alpha.4 before integration. No demonstrated frame-time improvement yet.
+
 ## 1.0.0-alpha.4 · private
 
 - [x] Compare against the unmodified alpha.3 controller on synthetic parallel approaches. Fourteen cases comprise seven mirrored setups. Full Send completed 12/14 at 40 ms, 8/14 at 55 ms and 10/14 with recorded frame intervals. Alpha.3 completed 0/14 in each set. Late gaps still forced retries.

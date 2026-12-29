@@ -1,5 +1,11 @@
 # Engineering handoff
 
+## Experiment on top of alpha.4
+
+Keep the frozen alpha.4 ZIP as the primary comparison. This separate build reuses collision group names, repeated endpoints and actor lookups inside a single scan. It keeps all raycasts and discards everything at scan exit.
+
+In the alpha.3 Hoon and Grip trace, 65 of 132 reacquisitions followed the scheduled traffic scan. The median interval there was 59.5 ms and the other three phase medians were 49.2–50.0 ms. The correlation does not isolate the cost of the script. Compare only in an exclusive gameplay window. Measure frame intervals, reacquisitions, traffic decisions and arrivals before merging this branch. Preserve the existing input deadlines and scan coverage.
+
 ## Version 1.0.0-alpha.4
 
 Source lineage is Project Silverhand / RoadPilot silverhand-independent at 8aacabc. This is a separate codebase with a new CET ID and bindings. The production planner and feedback paths are retained. Only the lab speed override and pedal-lock experiment were removed from the driving policy. No external presentation code is assembled.

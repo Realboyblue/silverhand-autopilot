@@ -44,6 +44,26 @@ def support(rows, now, height, grade=0.):
     return spans
 
 
+def parallel_sections(c,s,proof):
+    """Return a STATIONS slice for incomplete footprint or pin evidence."""
+    r=c.road
+    local=(complex(s.x,s.y)-r.p[-1])/r.f[-1]
+    pin=(r.goal-r.p[-1])/r.f[-1]
+    angle=phase(complex(s.fx,s.fy)/r.f[-1])
+    if abs(angle)>.15:
+        return
+    # Cover the worst allowed rotation even if the car settles a little.
+    half=2.65+1.15*sin(.15)+.1+.04
+    start=min(floor(local.real-half),floor(pin.real)-1)
+    end=max(ceil(local.real+half),ceil(pin.real)+1)
+    if start<STATIONS.start or end>=STATIONS.stop:
+        return
+    rows=c.terminal
+    if not proof['rows'] or any(j not in rows or not 0<=s.t-rows[j].stamp<=.72
+                                for j in range(start,end+1)):
+        return start-STATIONS.start,end-STATIONS.start+1
+
+
 def window(spans, x, angle=0.):
     """Conservative envelope of the rotated footprint, including both ends."""
     half = 2.65*abs(cos(angle))+1.15*abs(sin(angle))+.1

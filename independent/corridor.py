@@ -220,6 +220,7 @@ class Corridor:
         self.rear={}
         self.poses={}
         self.terminal={}
+        self.stop_scan=None
         self.batch=0
         self.period=5
         self.sprint=False
@@ -291,8 +292,12 @@ class Corridor:
     def ask(self,s,i):
         if s.seq-self.request<self.period:
             return
-        rear=self.parking and s.planar<.14 and abs(s.fz)<.08
-        fine=self.refine and s.planar<9
+        # A latched stationary check cannot authorize more motion. Keep
+        # one ordinary road pair for reacquisition and spend the remaining
+        # fourteen slots on the actual footprint and original pin.
+        checking=self.stop_scan is not None
+        rear=not checking and self.parking and s.planar<.14 and abs(s.fz)<.08
+        fine=not checking and self.refine and s.planar<9
         self.period=6 if fine else 5
         distances=(2,5,9,14,19,25,32) if fine else (2,5,9,14,19,25,32,40,49,60,73,86)
         # At rest retain six rear probes and two full-resolution
@@ -353,7 +358,7 @@ class Corridor:
             # Keep every step within the grade/coverage limit. Four
             # .4 m rows fit one ordinary 16-strip observer request.
             distances=(4,9,16,24,34,40)
-        indices=sorted({min(i+d,self.end) for d in distances})
+        indices=[self.end] if checking else sorted({min(i+d,self.end) for d in distances})
         r=self.road
         if moving and not urgent:
             indices=self.pass_sections(i,indices)
@@ -406,6 +411,8 @@ class Corridor:
                 # Runout is 1.85 m. Cover the rotated hull on either
                 # side, refreshing those rows even during the rest gate.
                 first,end=2,11
+            if checking:
+                first,end=self.stop_scan
             if not first<=self.batch<end:
                 self.batch=first
             count=min(count,end-self.batch)

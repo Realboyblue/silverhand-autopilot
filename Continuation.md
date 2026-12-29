@@ -1,6 +1,6 @@
 # Engineering handoff
 
-## Version 1.0.0-alpha.1
+## Version 1.0.0-alpha.2
 
 Source lineage is Project Silverhand / RoadPilot silverhand-independent at 8aacabc. This is a separate codebase with a new CET ID and bindings. The production planner and feedback paths are retained. Only the lab speed override and pedal-lock experiment were removed from the driving policy. No external presentation code is assembled.
 
@@ -11,9 +11,15 @@ Source lineage is Project Silverhand / RoadPilot silverhand-independent at 8aaca
 - `independent/transport.py` and `independent/pad.py` implement local ownership. At 85 ms stale motion becomes neutral. Paired, live slow-frame surveys may keep a trip silent under the 600 ms freshness limit and 1.8 s absolute no-command bound. Resuming requires a new generation and two fresh decisions. A neutral probe needs the same physical goal and actuator acknowledgement.
 - The Pro changes include a 164 m high-speed reset where supported, measured brake pressure timing, a scoped return around a diverging lead, inward bevel recovery, stopped route retries, an upset response and a single resurvey after a qualifying skid. The failed trajectory stays failed.
 
+### Parallel stops in alpha.2
+
+The alpha.1 Full Send diagnostic reached the original pin gate but found no usable support at the first judgment. It abandoned that approach and failed to make progress. Retest the same car and destination on Stock. Look for `checking parallel stop` followed by measured `same_deck` and the acknowledged neutral handoff. A reroute, timeout or manual takeover is still a failed attempt.
+
+For a qualifying stopped car, `Pilot.at_rest` rejects outstanding requests and starts a single 1.2 second hold. `terminal.parallel_sections` computes the footprint and pin stations. `Corridor.ask` reserves an ordinary road pair and issues up to seven terminal pairs per batch. An interruption discards prior proof and rest time while retaining the original deadline. Release still requires fresh traffic, connected road support and the original physical gate. Keep the trip, progress, freshness and takeover limits intact.
+
 ### Test and reproduce
 
-Run `python3 -B check.py -v`. For focused tests use `PYTHONPATH=solo:independent python3 -B -m unittest test_standalone test_pro_integration test_lease_lifecycle test_survey_lease test_skid test_upset test_rolling_sight test_extend_flank`. The older 12-row recovery test now checks 18 road rows through 164 m for the high-speed fixture. The separate low-speed case still requests 86 m.
+Run `python3 -B check.py -v`. For focused tests use `PYTHONPATH=solo:independent python3 -B -m unittest test_parallel_stop test_standalone test_pro_integration test_lease_lifecycle test_survey_lease test_skid test_upset test_rolling_sight test_extend_flank`. The older 12-row recovery test now checks 18 road rows through 164 m for the high-speed fixture. The separate low-speed case still requests 86 m.
 
 For a synthetic numerical drive, run `PYTHONPATH=solo:independent python3 -B -c "from scenarios import fixture; from rollout import run; print(run(fixture(2,'clear'),'johnny'))"`. The rollout uses simulated surfaces, traffic, sensor timing, delayed controls, and a numerical vehicle model. It does not predict real game outcomes reliably enough to award gameplay credit. Keep the next experiment tied to the failed decision before introducing training.
 

@@ -581,6 +581,9 @@ class Trip:
                 c.update(s,self.driver.i,scan)
                 ready=(c.ready>=self.interrupted_at and c.last_scan>=self.interrupted_at
                        and c.rows and 0<=s.t-c.world.stamp<=.20)
+                if ready and self.driver.parallel_check:
+                    from terminal import evidence
+                    ready=evidence(c,s,first,self.driver.planner.waiting)['same_deck']
             if not ready or s.t-self.park_wait<.55:
                 return self.handoff(s,(0,0,0,1,'park-rest'),first)
         return self.handoff(s,(0,0,0,0,'arrived'),first)

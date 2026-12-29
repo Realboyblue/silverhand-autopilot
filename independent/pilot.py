@@ -203,6 +203,7 @@ class Pilot:
         self.idle=self.start=self.progress=self.no_response=None
         self.drive_stamp=None
         self.verify_stop=None
+        self.parallel_check=None
         self.station=self.planned=0
         self.why='init'
         self.last_ready=-1
@@ -304,6 +305,10 @@ class Pilot:
         self.c.bands=previous.bands
         self.c.shallow=previous.shallow
         self.c.floor=s.seq
+        if self.parallel_check:
+            # Keep only the hold and its original deadline. All evidence
+            # and the continuous rest timer must be earned again.
+            self.c.stop_scan=self.parallel_check[1]
         self.planner=Planner(self.c,old.cruise)
         self.planner.retries=old.retries
         self.planner.attempts=old.attempts
@@ -536,8 +541,25 @@ class Pilot:
     def at_rest(self,s,first,p,e,heading,left,near,pedals,*,resurvey=False):
         r=self.road
         if hasattr(r,'deck') and self.end==r.end and left<=4:
-            from terminal import evidence
+            from terminal import evidence, parallel_sections
             proof=evidence(self.c,s,first,self.planner.waiting)
+            if (self.c.full_send_car and getattr(r,'stop_bound',None) and
+                    not proof['same_deck'] and proof['clear'] and abs(p-r.goal)<=4
+                    and abs(e)<=2 and abs(heading)<=.45 and abs(s.z-first.gz)<=2
+                    and not s.air and s.planar<.05 and self.parallel_check is None):
+                span=parallel_sections(self.c,s,proof)
+                if span:
+                    # Discard rolling evidence and fence off any older
+                    # request still being sampled by the observer.
+                    self.parallel_check=(s,span)
+                    self.c.stop_scan=span
+                    self.c.terminal.clear()
+                    self.c.floor=s.seq+1
+                    self.c.batch=span[0]
+                    print('checking parallel stop',proof,flush=True)
+                    return 0,0,0,1,'checking-stop'
+            if self.parallel_check and not proof['same_deck']:
+                return 0,0,0,1,'checking-stop'
             if ((resurvey or getattr(r,'kerb_bound',None)) and abs(p-r.goal)<=4 and
                     not (proof['support'] and proof['clear'] and proof['aligned'])):
                 # Complete the stationary scan before judging a
@@ -639,6 +661,14 @@ class Pilot:
         if v>4 and abs(slip)>.42:
             raise ValueError('slip')
         self.check_progress(s,i)
+        if self.parallel_check:
+            anchor,_=self.parallel_check
+            if (s.air or v>=.05 or left>4 or abs(e)>2 or abs(heading)>.45
+                    or abs(p-r.goal)>4 or abs(s.z-first.gz)>2
+                    or math.dist((s.x,s.y,s.z),(anchor.x,anchor.y,anchor.z))>.04):
+                raise ValueError('stationary parallel check lost pose')
+            if s.t-anchor.t>=1.2 and (self.resume_seq is not None or not self.stop.settled(s)):
+                raise ValueError('interrupted parallel check')
         # During a retreat and its settling phase reserve every batch
         # for the rear sweep. A forward-only fine survey here changes
         # which reverse arcs have fresh clearance on the next decision.
@@ -664,6 +694,12 @@ class Pilot:
                     not self.c.rows or s.t-w.stamp>.20 or s.dt>=NEUTRAL_AFTER):
                 return self.resense(s,i,heading)
             self.resume_seq=None
+        if self.parallel_check and s.t-anchor.t>=1.2:
+            if (self.c.last_scan<=anchor.seq or not 0<=s.t-w.stamp<=.20
+                    or s.seq-w.seq>6 or (self.pause and not fresh)):
+                raise ValueError('stale parallel check')
+            print('unverified parallel stop',flush=True)
+            return 0,0,0,1,'reapproach'
         if self.c.last_scan>=0:
             age=s.t-w.stamp
             if age>.46 or s.seq-w.seq>10:
@@ -675,6 +711,11 @@ class Pilot:
                 self.pause=True
                 return 0,*self.stop.step(s),'scene-brake'
             self.pause=False
+        if self.parallel_check:
+            pedals=self.stop.step(s)
+            if not self.stop.settled(s) or self.c.last_scan<=self.parallel_check[0].seq:
+                return 0,*pedals,'checking-stop'
+            return self.at_rest(s,first,p,e,heading,left,True,pedals)
         if self.rear_wait:
             return self.rear_clearance(s,scan,p,f)
         if self.retreat:

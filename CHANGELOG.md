@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.3 · 2026-12-29
+
+- Preserve the request for finer ground measurements when traffic also prevents a Full Send car from restarting beside a narrowing kerb. The car can now survey the path from a potential reverse position back toward the lane.
+- Prefer a verified reverse arc that turns the nose inward. Require fresh rear and forward observations and sweep each metre of the proposed return. Keep the existing limits on reverse attempts, progress, manual takeover and arrival.
+- Added simulated departures on both sides, obstruction and stale-data checks, and a Lua survey timing test. Gameplay validation is pending.
+
 ## 1.0.0-alpha.2 · 2026-12-29
 
 - A Full Send car at rest near its original pin can hold the brake for one stationary survey of a parallel stop when road evidence is missing. The observer samples both the stopped footprint and the pin within its usual batch size.

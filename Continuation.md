@@ -1,6 +1,6 @@
 # Engineering handoff
 
-## Version 1.0.0-alpha.2
+## Version 1.0.0-alpha.3
 
 Source lineage is Project Silverhand / RoadPilot silverhand-independent at 8aacabc. This is a separate codebase with a new CET ID and bindings. The production planner and feedback paths are retained. Only the lab speed override and pedal-lock experiment were removed from the driving policy. No external presentation code is assembled.
 
@@ -11,6 +11,12 @@ Source lineage is Project Silverhand / RoadPilot silverhand-independent at 8aaca
 - `independent/transport.py` and `independent/pad.py` implement local ownership. At 85 ms stale motion becomes neutral. Paired, live slow-frame surveys may keep a trip silent under the 600 ms freshness limit and 1.8 s absolute no-command bound. Resuming requires a new generation and two fresh decisions. A neutral probe needs the same physical goal and actuator acknowledgement.
 - The Pro changes include a 164 m high-speed reset where supported, measured brake pressure timing, a scoped return around a diverging lead, inward bevel recovery, stopped route retries, an upset response and a single resurvey after a qualifying skid. The failed trajectory stays failed.
 
+### Full Send kerb recovery in alpha.3
+
+In the alpha.2 reconstruction, all three rear arcs cleared the measured rear checks. The first forward survey beyond the stopped car also stood in for the path back from the proposed reverse pose. Traffic changed the edge stop label to a body stop, suppressing finer measurements. No candidate could verify a forward exit.
+
+For a stopped Full Send car in this situation, `Corridor.ask` alternates the ordinary rear and forward sweep with 15 strips around the current station. `Pilot.can_back` requires fresh support in both directions and checks the inward arc first. `Planner.successor` now assesses the surveyed return from the projected reverse pose at one metre intervals. The car can still stay stopped when evidence expires or a sweep fails. Retest with Stock handling and track the actual direction, reverse distance, contact and renewed progress. A manual escape gives no autonomous credit.
+
 ### Parallel stops in alpha.2
 
 The alpha.1 Full Send diagnostic reached the original pin gate but found no usable support at the first judgment. It abandoned that approach and failed to make progress. The subsequent standalone run on Stock stopped short of this check. Look for `checking parallel stop` followed by measured `same_deck` and the acknowledged neutral handoff. A reroute, timeout or manual takeover is still a failed attempt.
@@ -19,7 +25,7 @@ For a qualifying stopped car, `Pilot.at_rest` rejects outstanding requests and s
 
 ### Test and reproduce
 
-Run `python3 -B check.py -v`. For focused tests use `PYTHONPATH=solo:independent python3 -B -m unittest test_parallel_stop test_standalone test_pro_integration test_lease_lifecycle test_survey_lease test_skid test_upset test_rolling_sight test_extend_flank`. The older 12-row recovery test now checks 18 road rows through 164 m for the high-speed fixture. The separate low-speed case still requests 86 m.
+Run `python3 -B check.py -v`. For focused tests use `PYTHONPATH=solo:independent python3 -B -m unittest test_pinched_exit test_parallel_stop test_standalone test_pro_integration test_lease_lifecycle test_survey_lease test_skid test_upset test_rolling_sight test_extend_flank`. The older 12-row recovery test now checks 18 road rows through 164 m for the high-speed fixture. The separate low-speed case still requests 86 m.
 
 For a synthetic numerical drive, run `PYTHONPATH=solo:independent python3 -B -c "from scenarios import fixture; from rollout import run; print(run(fixture(2,'clear'),'johnny'))"`. The rollout uses simulated surfaces, traffic, sensor timing, delayed controls, and a numerical vehicle model. It does not predict real game outcomes reliably enough to award gameplay credit. Keep the next experiment tied to the failed decision before introducing training.
 
@@ -34,6 +40,8 @@ The graph is a JSON object with a lanes array. Each record has an integer id, fl
 CET exports `GetMod('SilverhandAutopilot').isDriving(vehicleIdString)`. After host acknowledgement, optional listeners receive `onDriveEvent(event)` in their own protected calls. Each event carries v=1, controller=independent, trip token, string vehicle hash, profile, handling metadata and kind. A start is followed by optional blocked, clear, collision, recovery, combat, escape or pass cues and ends with arrival or stop. A cancelled pending request can send stop without start. The collision cue is a simultaneous health and velocity change. Escape marks the end of observed threat flags. Neither cue establishes a scored outcome.
 
 Handling v1 supplies profile metadata via `getResponse(id)`. No certified numeric response is available. Preserve measured local braking limits and stock numerical assumptions. Only the exact SilverhandDriverModelsStandIn tag can exclude a seated stand-in from traffic queries. An unavailable tag lookup retains the actor.
+
+A separate Handling 0.1.1 RC1 trial in Performance Grip with Auto scope observed activity in 84 of 273 native AutoDrive frames and zero of 243 frames outside native AutoDrive, including takeover. This checks native scope only. The independent controller still needs its own integration trial. No acceleration, grip or brake coefficients can be inferred from those counts.
 
 The next task is the private gameplay matrix in PunchCard.md. Keep this package private until it passes and the graph requirement can be met by intended users.
 

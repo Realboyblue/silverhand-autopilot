@@ -509,13 +509,28 @@ class Pilot:
             if depth>=4:
                 break
         bodies=list(objects(self.c,s))
-        for k in (0.,-.09,.09):
-            if (k or depth<4) and not self.c.reverse_support(s,k):
+        offset=self.c.restart_offset(s,self.i)
+        arcs=(0.,-.09,.09)
+        if offset:
+            # A straight reverse leads back into the same pinch. Prefer
+            # an already supported arc that points the nose toward centre.
+            # Require both fresh surveys even with a straight approach.
+            if (self.planner.threats or self.planner.resume_pass or self.c.kerb_release
+                    or not 0<=s.t-self.c.world.stamp<.16):
+                return False
+            for d,cells in ((-2,9),(-1,18),(0,36),(1,36),(2,36),(3,36),(5,36)):
+                row=self.c.rows.get(self.i+d)
+                if not row or not 0<=s.t-row.stamp<=.52 or len(row.ground)<cells:
+                    return False
+            inward=math.copysign(.09,offset)
+            arcs=(inward,0.,-inward)
+        for k in arcs:
+            if (k or depth<4 or offset) and not self.c.reverse_support(s,k):
                 continue
             end,_=reverse_pose(p,f,3,k)
             if contact(p,end,f,s.z,0,2,bodies,2.85,1.4+abs(k)*8)[0]:
                 continue
-            self.escape=self.planner.successor(s,self.i,p,f,2.5,k)
+            self.escape=self.planner.successor(s,self.i,p,f,2.5,k,restart=bool(offset))
             if self.escape:
                 self.reverse_k=k
                 self.planner.attempts.append((self.i,self.escape.curve.goal))

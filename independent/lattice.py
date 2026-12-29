@@ -1057,7 +1057,7 @@ class Planner:
                         abs(option.curve.offset(station))>=abs(e))
         return False
 
-    def assess(self,s,i,e,curve,bands,bodies,*,brush=False):
+    def assess(self,s,i,e,curve,bands,bodies,*,brush=False,restart=False):
         r=self.c.road
         p=complex(s.x,s.y)
         f=complex(s.fx,s.fy)
@@ -1098,7 +1098,10 @@ class Planner:
         speed=target
         aligned=True
         # Use metric segment lengths even on shortened, smoothed GPS corners.
-        for j in range(i+1,bands[-1][0]+2,2):
+        # An edge recovery measured metre-spaced sections. Use
+        # every one for the return, including the rows at our old pose.
+        step=1 if restart else 2
+        for j in range(i+1,bands[-1][0]+step,step):
             j=min(j,bands[-1][0])
             while bands[row][0]<j:
                 row+=1
@@ -1306,7 +1309,7 @@ class Planner:
                 cost+=12
         return Option(curve,room,speed,cost,reason,age,width,exposure,depth)
 
-    def successor(self,s,i,p,f,distance,k=0):
+    def successor(self,s,i,p,f,distance,k=0,*,restart=False):
         """Will backing along verified history open a forward departure?"""
         from copy import copy
         trial=copy(s)
@@ -1318,12 +1321,18 @@ class Planner:
             start,e=road.project(q,f,i)
         except ValueError:
             return
-        bands=self.c.sections(s,i,e,branches=True)
+        # For a measured edge recovery, begin at the actual departure
+        # rows. Do not apply the narrowing ahead to the whole retreat.
+        if restart and not i-3<=start<i:
+            return
+        bands=self.c.sections(s,start if restart else i,e,branches=True)
         if not bands or bands[-1][0]-i<8:
             return
         bodies=nearby(road,start,bands[-1][0],list(objects(self.c,s)))
         candidates=[]
         for curve in self.targets(start,e,phase(f/road.f[start]),trial,0):
+            if restart and (abs(curve.goal)>1.6 or abs(curve.goal)>=abs(e)):
+                continue
             if curve.start!=start or any(abs(i-j)<8 and abs(curve.goal-g)<.7
                                          for j,g in self.attempts):
                 continue
@@ -1332,7 +1341,7 @@ class Planner:
             # reservation as a forward departure before we reverse.
             if not self.return_reserved(trial,start,e,curve):
                 continue
-            opt=self.assess(trial,start,e,curve,bands,bodies)
+            opt=self.assess(trial,start,e,curve,bands,bodies,restart=restart)
             if opt.room>distance+6:
                 candidates.append(opt)
         if candidates:
@@ -2438,6 +2447,11 @@ class Planner:
                     break
         self.reserve_return(s,i,bands,best)
         if self.pinched_restart(s,i,e,bands,best):
+            # Preserve the request for finer ground when a traffic veto
+            # masks the edge that actually stopped this trajectory.
+            if self.c.full_send_car and best.reason=='edge' and best.room<5:
+                self.c.refine=True
+                self.c.pinched=i
             best.limit=0.
             best.reason='body'
         # A new section can invalidate a pass before we leave the

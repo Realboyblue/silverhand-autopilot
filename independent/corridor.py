@@ -217,6 +217,7 @@ class Corridor:
         self.refine=False
         self.parking=False
         self.deep=False
+        self.pinched=None
         self.rear={}
         self.poses={}
         self.terminal={}
@@ -289,9 +290,22 @@ class Corridor:
                 break
         return result
 
+    def restart_offset(self,s,i):
+        """A stopped Full Send car nearly parallel to an outer road edge."""
+        r=self.road
+        if (self.full_send_car and self.pinched==i and self.parking and self.refine
+                and 2<=i<self.end-25
+                and s.planar<.14 and not s.air and abs(s.fz)<.08 and hasattr(r,'deck')
+                and (complex(s.fx,s.fy)/r.f[i]).real>.99):
+            offset=((complex(s.x,s.y)-r.p[i])/r.f[i]).imag
+            if 2.5<=abs(offset)<=3.6:
+                return offset
+
     def ask(self,s,i):
         if s.seq-self.request<self.period:
             return
+        if self.pinched is not None and (self.pinched!=i or s.planar>=.14):
+            self.pinched=None
         # A latched stationary check cannot authorize more motion. Keep
         # one ordinary road pair for reacquisition and spend the remaining
         # fourteen slots on the actual footprint and original pin.
@@ -351,7 +365,14 @@ class Corridor:
         park=self.parking and fine and s.planar<.14
         deep=park and self.deep
         self.deep=park and not deep
-        if deep:
+        # At a pinched shoulder the forward sweep after backing starts
+        # behind us. Resolve the missing stations on the same route.
+        # Alternate with the complete rear survey, as for a deep scan.
+        restart=deep and rear and self.restart_offset(s,i)
+        if restart:
+            distances=(-2,-1,0,1,3)
+            self.period=5  # fifteen strips at three per observer frame
+        elif deep:
             distances=(2,5)
         kerb=not rear and self.end==self.road.end and getattr(self.road,'kerb_bound',None) and self.end-i<=40
         if kerb and not fine:
@@ -376,7 +397,7 @@ class Corridor:
         # When braking beside a kerb the outer tyre needs support sooner
         # than the last 9 m. Spend freed look-ahead slots on half-pitch
         # rows, without shortening the sweep or displacing rear probes.
-        paired=2 if rear and fine else 3
+        paired=len(indices) if restart else 2 if rear and fine else 3
         extra=0
         if kerb and not fine:
             paired=min(len(indices),16-len(indices))
@@ -390,7 +411,12 @@ class Corridor:
                 # Interleave a second strip at half pitch near the car.
                 # Its negative tag pairs both measurements in this batch.
                 phases=(.8,.4,1.2) if fine or n>=len(indices)-extra else (.8,)
-                if deep:
+                if restart:
+                    # The two rear stations supplement the separate
+                    # chassis-aligned reverse survey. Resolve the road
+                    # under and ahead of the stopped car at .4 m.
+                    phases=() if j==i-2 else (.8,) if j==i-1 else (.8,.4,1.2)
+                elif deep:
                     phases+=(.2,.6,1.,1.4)
                 for layer,shift in enumerate(phases):
                     q=z+shift*1j*f

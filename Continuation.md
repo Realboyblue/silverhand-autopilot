@@ -30,3 +30,7 @@ CET exports `GetMod('SilverhandAutopilot').isDriving(vehicleIdString)`. After ho
 Handling v1 supplies profile metadata via `getResponse(id)`. No certified numeric response is available. Preserve measured local braking limits and stock numerical assumptions. Only the exact SilverhandDriverModelsStandIn tag can exclude a seated stand-in from traffic queries. An unavailable tag lookup retains the actor.
 
 The next task is the private gameplay matrix in PunchCard.md. Keep this package private until it passes and the graph requirement can be met by intended users.
+
+## Optional source utility
+
+See [the graph converter](tools/graph/README.md) for preparing your own local cache from three matching decoded records. Only the converter and synthetic fixtures are in this repository. The player ZIP is unchanged. Use an authorized source for all inputs.

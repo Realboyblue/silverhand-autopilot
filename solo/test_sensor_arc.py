@@ -58,7 +58,7 @@ local seen={{99,34,0,0,0,0,0,1,0,4}}
 local sprint={long=true,token=1,stamp=1}
 local p,f={x=0,y=0},{x=1,y=0}
 local Vector4={new=function(x,y,z) return {x=x,y=y,z=z} end}
-local CName={new=function(s) return s end}
+local layers={Static='Static',Vehicle='Vehicle',Character='Character'}
 local sq={SyncRaycastByCollisionGroup=function(_,a,b,group)
     assert(math.abs(a.z-(.78-.04*a.x))<1e-6)
     return group=='Static' and a.y==3.65 and a.x<120 and b.x>=120

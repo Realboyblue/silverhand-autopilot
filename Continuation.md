@@ -1,5 +1,15 @@
 # Engineering handoff
 
+## Version 1.0.0-alpha.5 · offline only
+
+- Private lab ZIP SHA-256 `8630ffd804a96cc64a191c891f737eeda80c310ec779d8fd7e27b4cb5e4e4f52`. The original private stage and begin/safe/disarm helpers remain pinned to alpha.4. Use the separate `stage05.py`, `begin05`, `safe05` and `disarm05` for alpha.5 only. Never mix versions. Both require exclusive lab ownership.
+- Use the scoped results in the lab. The preliminary fast scan on short surveys cost two parallel stops. After restricting the change to the long survey, all 22 rows matched the original reference exactly.
+
+- Keep alpha.4 at `6b53c52` for the first isolated Hoon run with Grip and Autonomous. Wait for exclusive GPU and input. No game or pad was started during the competing game. Keep the existing rollback and launch interlocks.
+- Full Send cars were losing the long view every fourth tick at 54 ms. The observer now advances that long-range scan after 135 ms across three ticks. The 150 ms freshness rule and pad timeouts are unchanged. The host and CET must come from the same ZIP.
+- Use `PYTHONPATH=solo:independent python3 -B -m unittest test_delivery test_paired_yield test_survey_lease test_upset`. Pass local intervals to `rollout.run(..., intervals=...)` to exercise the watchdog without importing poses. Keep recordings and results under the private lab's `split/autopilot-review/delivery05`.
+- Watch the first post-pass return. A preliminary version chased the diagonal scan to the far verge and lost its reference after three passes. The fresh selection completed that timed replay. Handling projections include only planar forces. Pursuit exercises model moving actors, with no native wanted-state simulation. The dialogue escape cue also covers combat ending.
+
 ## Version 1.0.0-alpha.4
 
 Source lineage is Project Silverhand / RoadPilot silverhand-independent at 8aacabc. This is a separate codebase with a new CET ID and bindings. The production planner and feedback paths are retained. Only the lab speed override and pedal-lock experiment were removed from the driving policy. No external presentation code is assembled.

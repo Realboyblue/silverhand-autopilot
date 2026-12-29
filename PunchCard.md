@@ -1,5 +1,14 @@
 # Silverhand Autopilot acceptance ledger
 
+## 1.0.0-alpha.5 · private lab build
+
+- [x] Simulated 1.15 km straight at 54 ms per frame, Stock. Alpha.4 took 42.66 s and peaked at 117.25 km/h. Revised Full Send took 34.24 s and peaked at 190.18 km/h. The moving queue took 43.90 s and 41.04 s respectively, three passes and zero contacts in both.
+- [x] Recorded interval sequence in simulation. Retained the alpha.4 results on 22 additional approaches. 15 completed, 5 retried and 2 had body overlap. Two opposing bends produced separate Hoon rotations with about 5° maximum sideslip.
+- [x] Ten simulated graph routes, validation seeds 48950–48959. Both revisions reached all pins without contact when allowed to finish. Alpha.4 exceeded the initial 76 s window once at 77.342 s. Alpha.5 took 74.86 s on that route. No moving passes in this group.
+- [x] With the recorded interval sequence, simulated clear Stock time went from 43.94 to 40.55 s. Queued Stock changed only from 45.80 to 45.69 s. Two rear pursuit proxies took 33.77 s each. No wanted-level outcome.
+- [ ] Live alpha.4 paired approach and telemetry recovery. Test the new build on comparable city, highway and moving traffic routes. Score Stock separately from Handling.
+- [ ] Verify physical contacts, pedestrian avoidance, takeover, parking, sustained drift, native wanted clearance with pin retention and motorcycles. Require 9/10 unfamiliar gameplay arrivals on one frozen revision.
+
 ## 1.0.0-alpha.4 · private
 
 - [x] Compare against the unmodified alpha.3 controller on synthetic parallel approaches. Fourteen cases comprise seven mirrored setups. Full Send completed 12/14 at 40 ms, 8/14 at 55 ms and 10/14 with recorded frame intervals. Alpha.3 completed 0/14 in each set. Late gaps still forced retries.

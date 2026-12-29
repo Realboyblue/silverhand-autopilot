@@ -1134,15 +1134,22 @@ class Planner:
         # line can have the same support as a centred one. An ongoing
         # transition, reserved pass or short sweep cannot earn that speed.
         through=abs(curve.goal)<.4 and abs(e)<.4
-        if (extended and sprint and not through and abs(curve.goal)<=1.65
+        if (extended and sprint and not through and
+                (abs(curve.goal)<=1.65 or (abs(curve.goal)<=4.65 and self.c.long_range
+                 and self.c.end-i>180 and not isinstance(curve,Centerline)))
                 and abs(e-curve.goal)<.25 and not curve.rejoin
                 and abs(curve.offset(i)-curve.goal)<.08 and abs(curve.angle(i))<.01
                 and not self.resume_pass and not self.flank_side
                 and not self.c.transient and not self.c.world.tracks
                 and not self.c.crests and not s.air):
             through=True
-        target=self.open_speed if (extended and through and
-                not self.waiting and not self.threats) else self.cruise
+        open_run=extended and through and not self.waiting
+        if open_run and self.threats:
+            from pursuit import pulling_away
+            open_run=(sprint and self.c.long_range and not self.c.transient
+                      and not self.c.crests and not self.c.hits and not s.air
+                      and pulling_away(self.c.world,s,self.threats))
+        target=self.open_speed if open_run else self.cruise
         graze=(set() if sprint and not brush and not self.threats and
                not self.resume_pass and not self.flank_side and
                not self.c.transient and not self.c.parking and self.c.end-i>30
@@ -2486,6 +2493,22 @@ class Planner:
                     self.waiting[key]=i
                     self.reservations[key]=tracks[key]
                     feasible=[option]
+        if (self.sprint_car and feasible and s.planar>=18 and site is None
+                and not (late or self.threats or self.waiting or self.resume_pass or
+                         self.flank_side or self.c.transient or self.c.hits)
+                and self.c.end-i>120 and abs(heading)<.16
+                and max(map(abs,road.k[i:i+100]))<.003
+                and all(((a.pos+(s.t-a.stamp)*a.velocity-complex(s.x,s.y))/road.f[i]).real
+                        < -6-a.error for a in tracks.values())):
+            # At a diagonal to a straight, a ray can see farther into
+            # the opposite verge than along the return. Don't turn that
+            # extra range into another lane change after the last pass.
+            # A blocked return or a slower one keeps the full lattice.
+            steady=[o for o in feasible if o.reason=='range' and not o.curve.rejoin
+                    and abs(o.curve.goal)<=max(.4,abs(e)+.25) and o.curve.goal*e>=0
+                    and o.room>=65 and o.limit>=min(29.,s.planar-1)]
+            if steady:
+                feasible=steady
         best=min(feasible or preferred or choices,key=lambda o:o.cost)
         if self.waiting and self.full_send and feasible:
             best=self.extend_flank(s,i,e,bands,bodies,feasible,best)

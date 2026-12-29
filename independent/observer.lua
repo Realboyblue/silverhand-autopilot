@@ -110,7 +110,7 @@ local batch,previous,centreline
 local sprint
 local passingSurvey=false
 local mountedSurvey=false
-local function sections(p,car)
+local function sections(p,car,trafficTick)
     if batch and (batch.epoch~=epoch or seq-batch.seq>12) then batch=nil end
     -- A reset must not sit behind the rest of an invalidated
     -- batch. Only inspect for a new urgent request during a survey.
@@ -152,7 +152,7 @@ local function sections(p,car)
     local extended=#b.a>84
     -- Move deck work off the dense traffic scan. At most two
     -- scan frames per five ticks, so 29 rows still finish in five.
-    for _=1,(b.fast and (#b.a==109 and 7 or 5) or #b.a>104 and (seq%4==1 and 3 or 8) or extended and 4 or 3) do
+    for _=1,(b.fast and (#b.a==109 and 7 or 5) or #b.a>104 and (trafficTick and 3 or 8) or extended and 4 or 3) do
         local a,j=b.a,b.j
         local st,x,y,fx,fy=a[j],a[j+1],a[j+2],a[j+3],a[j+4]
         local dist=math.sqrt((x-p.x)^2+(y-p.y)^2)
@@ -223,6 +223,10 @@ end
 
 local function scan(car,p,f)
     local sq=Game.GetSpatialQueriesSystem()
+    -- Only share immutable group names and identical ray endpoints
+    -- within this scan. Every query and actor sample remains live.
+    local layers={Vehicle=CName.new('Vehicle'),Character=CName.new('Character'),
+                  Static=CName.new('Static'),Terrain=CName.new('Terrain')}
     local function at(x,y,h)
         return Vector4.new(p.x+x*f.x-y*f.y,p.y+x*f.y+y*f.x,p.z+h+x*f.z,1)
     end
@@ -236,15 +240,16 @@ local function scan(car,p,f)
         if not o or not o.IsVehicle then return end
         local pedestrian=not o:IsVehicle()
         if pedestrian and (vehicleOnly or not o.IsNPC or not o:IsNPC()) then return end
+        local entity=o:GetEntityID()
+        local key=tostring(entity.hash)
+        if key==tostring(id) then return end
+        if seen[key] then return seen[key] end
         if pedestrian then
             local ok,tagged=pcall(function()
-                return Game.GetDynamicEntitySystem():IsTagged(o:GetEntityID(),'SilverhandDriverModelsStandIn')
+                return Game.GetDynamicEntitySystem():IsTagged(entity,'SilverhandDriverModelsStandIn')
             end)
             if ok and tagged then return end
         end
-        local key=tostring(o:GetEntityID().hash)
-        if key==tostring(id) then return end
-        if seen[key] then return seen[key] end
         local q,b=o:GetWorldPosition(),o:GetWorldForward()
         local vel,v=pcall(function()
             if pedestrian then return o:GetVelocity() end
@@ -256,8 +261,9 @@ local function scan(car,p,f)
         local kind=pedestrian and 2 or (ok and police and (okChase and hot and 3 or 1) or 0)
         if passingSurvey and kind==0 and ok and police==false and measured then
             local known,ordinary=pcall(function()
-                return o:GetVehicleType()==gamedataVehicleType.Car and o:GetTotalMass()<2600
-                    and o:GetTotalMass()>500
+                if o:GetVehicleType()~=gamedataVehicleType.Car then return false end
+                local mass=o:GetTotalMass()
+                return mass<2600 and mass>500
             end)
             if known and ordinary then kind=4 end
         end
@@ -305,7 +311,7 @@ local function scan(car,p,f)
     end
     for _,side in ipairs({-3.5,3.5}) do
         for _,d in ipairs({-35,65}) do
-            local hit,h=sq:SyncRaycastByCollisionGroup(at(0,side,.6),at(d,side,.6),CName.new('Vehicle'),false,false)
+            local hit,h=sq:SyncRaycastByCollisionGroup(at(0,side,.6),at(d,side,.6),layers.Vehicle,false,false)
             if hit then add(h:GetHitEntity(h)) end
         end
     end
@@ -316,7 +322,7 @@ local function scan(car,p,f)
         -- At a junction a vehicle can turn back across us while outside
         -- both the camera and the 6.55 m flank sweep. Acquire its actual
         -- pose and velocity. A miss grants no clearance or gap evidence.
-        local cross=CName.new('Vehicle')
+        local cross=layers.Vehicle
         for _,d in ipairs({2,4,6,8,10,12,15,18,21,24,27,30}) do
             local hit,h=sq:SyncRaycastByCollisionGroup(at(d,1.55*sign,.62),
                 at(d,20*sign,.62),cross,false,false)
@@ -325,7 +331,7 @@ local function scan(car,p,f)
         for _,offset in ipairs({2.4,4.85,6.25}) do
             local side=sign*offset
             local a,b=at(-2,side,.62),at(-24,side,.62)
-            local hit,h=sq:SyncRaycastByCollisionGroup(a,b,CName.new('Vehicle'),false,false)
+            local hit,h=sq:SyncRaycastByCollisionGroup(a,b,layers.Vehicle,false,false)
             if hit then add(h:GetHitEntity(h)) end
         end
     end
@@ -334,7 +340,7 @@ local function scan(car,p,f)
     -- A miss never extends clearance or changes a stopping distance.
     local line=centreline
     if line and line.epoch==epoch and clock-line.stamp<=.30 then
-        local group=CName.new('Vehicle')
+        local group=layers.Vehicle
         for j=2,#line do
             local a,b=line[j-1],line[j]
             local dx,dy=b.x-p.x,b.y-p.y
@@ -353,15 +359,15 @@ local function scan(car,p,f)
     for _,d in ipairs({9,23,38}) do
         for _,side in ipairs({-5,-2.5,0,2.5,5}) do
             local z=-999
+            -- At a crest also cover the current deck, without raising the top.
+            local low=-4-math.max(0,d*f.z)
+            local top,bottom=at(d,side,4),at(d,side,low)
             for _,group in ipairs({'Static','Terrain'}) do
-                -- At a crest the nose can point 5 m above the road 38 m
-                -- out. Also cover the current deck, without raising the top.
-                local low=-4-math.max(0,d*f.z)
-                local ok,h=sq:SyncRaycastByCollisionGroup(at(d,side,4),at(d,side,low),CName.new(group),false,false)
+                local ok,h=sq:SyncRaycastByCollisionGroup(top,bottom,layers[group],false,false)
                 if ok then
                     if group=='Static' and h.normal.z<=-.995 then
                         local q=at(d,side,-.42)
-                        h=deckFace(sq,CName.new(group),q.x,q.y,h,q.z)
+                        h=deckFace(sq,layers[group],q.x,q.y,h,q.z)
                     end
                     if h.normal.z>.9 and h.position.z>=math.min(p.z,p.z+d*f.z)-4 then
                         z=h.position.z
@@ -377,7 +383,7 @@ local function scan(car,p,f)
         local sign=side<0 and -1 or 1
         local a,b=at(2.85,sign*math.min(math.abs(side),1),.68),at(58,side,.68)
         for _,group in ipairs({'Vehicle','Character','Static'}) do
-            local hit,r=sq:SyncRaycastByCollisionGroup(a,b,CName.new(group),false,false)
+            local hit,r=sq:SyncRaycastByCollisionGroup(a,b,layers[group],false,false)
             if hit and (group=='Vehicle' or group=='Character') then
                 local o=r:GetHitEntity(r)
                 if o and o:GetEntityID().hash==id then hit=false else add(o) end
@@ -393,7 +399,7 @@ local function scan(car,p,f)
     -- disappear between them until too late to stop. Preserve each XY.
     for _,y in ipairs({-.8,-.6,-.4,-.2,.2,.4,.6,.8}) do
         local hit,r=sq:SyncRaycastByCollisionGroup(at(2.85,y,.68),at(58,y,.68),
-            CName.new('Static'),false,false)
+            layers.Static,false,false)
         local d=100
         if hit and math.abs(r.normal.z)<.45 then
             d=(r.position.x-p.x)*f.x+(r.position.y-p.y)*f.y
@@ -447,11 +453,11 @@ local function scan(car,p,f)
                 depth=math.min(depth,math.max(58,math.min(reach,d)))
             end
         end
-        local wall=CName.new('Static')
+        local wall=layers.Static
         local n=sprint.long and 15 or 9
         local function curtain(grade)
             for i=-n,n do probe(i*.2,wall,grade,'static') end
-            for index,group in ipairs({CName.new('Vehicle'),CName.new('Character')}) do
+            for index,group in ipairs({layers.Vehicle,layers.Character}) do
                 local m=sprint.long and 4 or 2
                 for i=-m,m do probe(i*.75,group,grade,index==1 and 'vehicle' or 'character') end
             end
@@ -475,8 +481,9 @@ local function scan(car,p,f)
     end
     for i=-1,1 do
         local d=100
+        local a,b=at(-2.9,i,.65),at(-14,i,.65)
         for _,group in ipairs({'Vehicle','Character','Static'}) do
-            local hit,r=sq:SyncRaycastByCollisionGroup(at(-2.9,i,.65),at(-14,i,.65),CName.new(group),false,false)
+            local hit,r=sq:SyncRaycastByCollisionGroup(a,b,layers[group],false,false)
             if hit and (group=='Vehicle' or group=='Character') then
                 local o=r:GetHitEntity(r)
                 if o and o:GetEntityID().hash==id then hit=false else add(o) end
@@ -510,7 +517,7 @@ local function scan(car,p,f)
         if not traffic then return end
         local first=line[1]
         if (first.x-p.x)^2+(first.y-p.y)^2>100 or f.x*first.fx+f.y*first.fy<.9 then return end
-        local groups={CName.new('Vehicle'),CName.new('Character'),CName.new('Static')}
+        local groups={layers.Vehicle,layers.Character,layers.Static}
         local last
         for j=2,#line do
             local a,b=line[j-1],line[j]
@@ -549,7 +556,7 @@ local function scan(car,p,f)
             local side=sign*(1.55+k)
             for _,z in ipairs({.28,.74}) do
                 local hit,h=sq:SyncRaycastByCollisionGroup(at(-16,side,z),at(12,side,z),
-                    CName.new('Vehicle'),false,false)
+                    layers.Vehicle,false,false)
                 if hit then clear=0;add(h:GetHitEntity(h)) end
             end
         end
@@ -558,9 +565,9 @@ local function scan(car,p,f)
         if passingSurvey and clear==1 and math.abs(f.z)<.02 then
             clear=2
             for _,y in ipairs({2.6,3.65,4.7}) do
+                local a,b=at(1,y*sign,.65),at(200,y*sign,.65)
                 for _,group in ipairs({'Vehicle','Character','Static'}) do
-                    local hit,r=sq:SyncRaycastByCollisionGroup(at(1,y*sign,.65),
-                        at(200,y*sign,.65),CName.new(group),false,false)
+                    local hit,r=sq:SyncRaycastByCollisionGroup(a,b,layers[group],false,false)
                     if hit then
                         clear=1
                         if group~='Static' then add(r:GetHitEntity(r)) end
@@ -580,10 +587,11 @@ local function scan(car,p,f)
     write('scan',table.concat(out,' '))
 end
 
-local recoverPin
+local recoverPin,activeAssist
 local impactAt,observedCar
 local lastMotion
 local valid=false
+local scanSeq,scanTime
 local priorHealth
 local function update(dt)
     -- Ownership only. The actuator has a shorter, independent motion lease.
@@ -610,16 +618,32 @@ local function update(dt)
     local p,v,f=car:GetWorldPosition(),car:GetLinearVelocity(),car:GetWorldForward()
     seq,clock=seq+1,clock+dt
     local interrupted=dt>=.085
+    -- At 18–20 fps four ticks can outlive the 150 ms forward curtain.
+    -- Move a whole scan forward, never extend an observation's lifetime.
+    local rapid=mountedSurvey and v.x*v.x+v.y*v.y>=18*18
+    local trafficTick=seq%4==1
+    if mountedSurvey and scanSeq and sprint and sprint.long then
+        local frames=seq-scanSeq
+        -- Stay on the last scan's phase during braking. Returning to
+        -- seq%4 here can inadvertently skip an entire scheduled scan.
+        trafficTick=frames>=4 or (rapid and frames>=3 and clock-scanTime>=.135)
+    elseif mountedSurvey and scanSeq and seq-scanSeq>=4 then
+        -- Back on the short survey, bridge to its regular cadence.
+        trafficTick=true
+    end
     local refreshed=false
     if interrupted then
         batch,centreline,sprint=nil,nil,nil
     else
-        refreshed=sections(p,car)
+        refreshed=sections(p,car,trafficTick)
     end
     surface(p,v)
     local bb=car:GetBlackboard()
     local b=(GetAllBlackboardDefs or Game.GetAllBlackboardDefs)().Vehicle
-    if interrupted or refreshed or seq%4==1 then scan(car,p,f) end
+    if interrupted or refreshed or trafficTick then
+        scan(car,p,f)
+        scanSeq,scanTime=seq,clock
+    end
     local out={seq,epoch,tostring(car:GetEntityID().hash),clock,dt,p.x,p.y,p.z,v.x,v.y,v.z,f.x,f.y,f.z,
         hp,car.acceleration or -1,car.deceleration or -1,bb:GetInt(b.GearValue),car:AreFrontWheelsCentered() and 1 or 0,
         car:IsInAir() and 1 or 0,car:GetTotalMass(),q and q.x or 0,q and q.y or 0,q and q.z or 0,seq}
@@ -637,6 +661,10 @@ local function update(dt)
         pcall(write,'combatLoss',table.concat({seq,epoch,out[3],clock,hp,priorHealth,seq},' '))
     end
     priorHealth=hp
+    -- Optional activity sample immediately before the echo. Keep the
+    -- historical frame format when parked, absent or on Stock.
+    local aid=activeAssist and activeAssist(out[3])
+    if aid then table.insert(out,#out,aid) end
     write('frame',table.concat(out,' '))
     return true
 end

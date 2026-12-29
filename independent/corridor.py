@@ -550,6 +550,7 @@ class Corridor:
         raw=self.sensor.world if self.sensor else FRAME.with_name('world').read_text()
         if not raw.strip() or int(raw.split(None,1)[0])!=scan[0]:
             return False
+        self.world.full_send_car=self.full_send_car
         self.world.refresh(s,raw)
         self.rays(s,i,scan)
         return True

@@ -52,7 +52,10 @@ class World:
             return False
         t,x,y,z,fx,fy,fz=map(float,a[1:8])
         previous_stamp=getattr(self,'stamp',None)
-        chain=int(a[0])==self.seq+4 and self.seq>=0 and 0<t-previous_stamp<=.21
+        frames=int(a[0])-self.seq
+        chain=(self.seq>=0 and 0<t-previous_stamp<=.21 and
+               (frames==4 or (frames==3 and getattr(self,'full_send_car',False)
+                 and s.planar>=18 and t-previous_stamp>=.135)))
         for side,value in zip((-1,1),gap):
             if side==1:
                 old,self.arc=self.arc,None

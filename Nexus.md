@@ -1,6 +1,6 @@
 # Silverhand Autopilot
 
-**Unpublished draft · private 1.0.0-alpha.4 preview**
+**Unpublished draft · private 1.0.0-alpha.5 preview**
 
 Pick a road on the map, park and call Autopilot. Clear the pin for a free roam drive. Precision, Johnny and Full Send change how the controller approaches turns, speed and passing. Cars and bikes have separate tuning. Hold Space to take back control.
 

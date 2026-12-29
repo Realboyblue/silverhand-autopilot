@@ -29,6 +29,7 @@ class State:
     gx: float
     gy: float
     gz: float
+    assist: int = 0  # Active frame only. No extra grip or deceleration is guaranteed.
 
     @property
     def speed(self):

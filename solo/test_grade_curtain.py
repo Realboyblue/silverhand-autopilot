@@ -84,7 +84,12 @@ class GradeCurtain(unittest.TestCase):
 sprint={epoch=1,stamp=1,long=true,token=987654321}
 seq,clock,epoch=1,0,1
 Vector4={new=function(x,y,z) return {x=x,y=y,z=z} end}
-CName={new=function(g) return g end}
+local groups
+CName={new=function(g)
+    assert(not groups[g],g)
+    groups[g]=true
+    return g
+end}
 local counts,mode
 local function bumper(hash,x)
     local entity={GetEntityID=function() return {hash=hash} end}
@@ -92,6 +97,7 @@ local function bumper(hash,x)
 end
 local grade=0
 local sq={SyncRaycastByCollisionGroup=function(_,a,b,g)
+    assert(groups[g])
     if a.x==b.x and a.y==b.y then
         return true,{position={z=a.x*grade},normal={z=1}}
     end
@@ -127,8 +133,9 @@ function write(key,line)
     end
 end
 local function probe()
-    counts=0
+    counts,groups=0,{}
     scan({GetEntityID=function() return {hash=13} end},{x=0,y=0,z=.42},{x=1,y=0,z=.0244})
+    assert(groups.Static and groups.Terrain and groups.Vehicle and groups.Character)
     assert(#payload==35)
 end
 probe()

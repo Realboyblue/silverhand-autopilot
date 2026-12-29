@@ -96,6 +96,20 @@ def pedal_request(speed,v,pitch,full_send,reason):
     return clamp(.34*headroom+.1+.8*pitch,-1,1)
 
 
+def powered_response(s,previous):
+    # Handling varies by load, throttle and frame timing. In a powered
+    # approach, account for measured continuing thrust over the pad lag.
+    # Never shorten stopping room based on a preset name.
+    if (previous is None or getattr(s,'assist',0) not in (1,2,3)
+            or previous.assist!=s.assist or s.seq!=previous.seq+1
+            or s.gear!=previous.gear or s.gear<1 or s.speed<4
+            or min(s.gas,previous.gas)<.6 or s.brake or previous.brake
+            or s.air or previous.air or s.hp!=previous.hp
+            or not .01<=s.t-previous.t<NEUTRAL_AFTER):
+        return 5.
+    return clamp((s.planar-previous.planar)/(s.t-previous.t),5.,15.)
+
+
 def straight_brake(s,road,i,slip,yaw,observed):
     """Effective deceleration over the *whole* stop on a supported straight.
 
@@ -702,6 +716,14 @@ class Pilot:
         reacquiring=self.resume_seq is not None
         fresh=self.c.update(s,i,scan)
         w=self.c.world
+        if self.planner.sprint_car:
+            # The trip coordinator inspected the previous sweep. Plan on
+            # the actor set just observed, including newly arriving units.
+            from pursuit import interceptors
+            # Absence on one scan cannot clear a veto set by the trip.
+            current=interceptors(w,s)
+            if current:
+                self.planner.threats=current
         if self.resume_seq is not None:
             if s.t-self.resume_t>1.2:
                 raise ValueError('reacquisition failed')
@@ -851,8 +873,11 @@ class Pilot:
             # we just swept around. Its envelope stays in every body sweep.
             tracks=(a for key,a in w.tracks.items() if not swept_lead(
                     s,planner,curve,key,a,i,gap,p,f))
-        speed=min(option.limit,pace,speed_limit(gap,0,planner.brake,planner.power,lag),
-                  closing_limit(s,tracks,planner.brake,planner.power,lag))
+        # A measured boost can increase stopping room, never justify
+        # assuming more passing power than the underlying vehicle has.
+        thrust=max(planner.power,powered_response(s,previous)) if sprint else planner.power
+        speed=min(option.limit,pace,speed_limit(gap,0,planner.brake,thrust,lag),
+                  closing_limit(s,tracks,planner.brake,thrust,lag))
         if sprint:
             speed=min(speed,planner.paired_yield(s,i,e))
         # A paired approach extends the reference past the pin for both

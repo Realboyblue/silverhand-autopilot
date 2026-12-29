@@ -1,6 +1,6 @@
 # Silverhand Autopilot
 
-**1.0.0-alpha.4 · private Linux / Proton preview for Cyberpunk 2077**
+**1.0.0-alpha.5 · private Linux / Proton preview for Cyberpunk 2077**
 
 Choose a street destination or tour without a pin. SilverhandAutopilot handles steering, throttle, braking, passing and recovery on supported cars and motorcycles. The game side observes the vehicle and road. A Python host plans a route and sends time-limited virtual gamepad commands. No other Silverhand product is required.
 
@@ -15,7 +15,7 @@ Choose a street destination or tour without a pin. SilverhandAutopilot handles s
 
 ## Install and launch
 
-1. Exit the game and any old driving host. Verify the ZIP using `sha256sum -c SilverhandAutopilot-1.0.0-alpha.4.zip.sha256` in the download directory. Extract to an empty staging folder. Keep an earlier working package and config separately.
+1. Exit the game and any old driving host. Verify the ZIP using `sha256sum -c SilverhandAutopilot-1.0.0-alpha.5.zip.sha256` in the download directory. Extract to an empty staging folder. Keep an earlier working package and config separately.
 2. Copy the staged `bin` tree to the test game root. The only installed game file should be `bin/x64/plugins/cyber_engine_tweaks/mods/SilverhandAutopilot/init.lua`. Keep the staged `SilverhandAutopilot` folder outside the game. It contains the Linux host.
 3. In the host folder, copy `host.example.toml` to `host.local.toml`. Set `game`, `lanes` and `work`. Paths are relative to the config file. Pick a fresh private work directory. The launcher creates it with mode 0700. Optional `settings` points to the test profile's UserSettings.json for the Q camera exception.
 4. Run `python3 -B launch.py check`. This reads the graph and checks the installation path. It leaves the input device alone.
@@ -39,7 +39,7 @@ Park on level ground in the driver's seat. Mark an exposed road at its centre or
 
 The host communicates locally through a Unix socket and small status files in this mod's folder. Latest vehicle pose, local entity IDs, marker coordinates, sensor samples, preference and error files can persist there. Status output can include ride identifiers and diagnostics. No upload, account, game archive or remote service is used. The regular launcher refuses a recording marker. The separate lab entry point can opt into local logs. Keep all runtime data private.
 
-Optional SilverhandDriverModels, SilverhandPersonality and SilverhandHandling receive best-effort version 1 events. They have no actuator access through this API. The handling profile is informational. Braking uses the driver's stock priors and live response bounds. Missing listeners are supported.
+Optional SilverhandDriverModels, SilverhandPersonality and SilverhandHandling receive best-effort version 1 events. They have no actuator access through this API. With Performance Handling active on this car, Full Send accounts for measured extra thrust while estimating stopping distance. Preset names grant no extra braking or passing ability. Stock physics remains supported. Missing listeners are supported.
 
 To remove, hold Space, park, end the ride, stop the host with Ctrl+C and exit the game. Remove only the SilverhandAutopilot CET folder, its host folder and any dedicated work folder after checking their contents. Preserve your external graph and other mods. For rollback restore your known-good matching CET and host pair while the game is closed, or use the untouched original profile. A leftover driver.sock requires confirming the old host is stopped before choosing a fresh work folder.
 

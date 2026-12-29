@@ -76,6 +76,12 @@ local function handlingProfile(id)
     return 'stock'
 end
 local handling='stock'
+local assistCode={grip=1,arcade=2,drift=3}
+activeAssist=function(id)
+    if not active or id~=tostring(vehicle) then return end
+    handling=handlingProfile(id)
+    return assistCode[handling]
+end
 local function emit(kind)
     for _,name in ipairs({'SilverhandDriverModels','SilverhandPersonality','SilverhandHandling'}) do
         pcall(function()

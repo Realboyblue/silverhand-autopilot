@@ -1,4 +1,4 @@
-"""One optional Hoon rotation pulse on the verified selected trajectory.
+"""Optional Hoon rotation on a verified bend, with a separate grip recovery.
 
 No road extrapolation or raised speed cap. Handbrake and pedals are mutually
 exclusive. Steering continues to follow the production slip-aware controller.
@@ -28,6 +28,32 @@ class Slide:
         self.began=self.released=None
         self.last=None
         self.side=0
+        self.exit=None
+        self.straight=None
+
+    def recovered(self,p,s,slip,heading,error):
+        # Measure recovery only after a normal timed release. An aborted
+        # pulse, damage, or a telemetry reset cannot re-arm this road.
+        if not self.exit or p.profile.cruise!=37:
+            return False
+        station,health=self.exit
+        if s.hp<health or s.air or p.planner.retries or s.dt>=.085:
+            self.exit=None
+            return False
+        if (s.t-self.released<2 or p.i-station<40 or s.speed<9 or s.gear<1
+                or abs(slip)>.035 or abs(p.yaw)>.08 or abs(heading)>.055
+                or abs(error)>.4 or p.hold_station is not None
+                or p.planner.waiting or p.planner.threats or p.c.world.tracks
+                or p.c.transient or p.c.hits or p.c.crests
+                or not 0<=s.t-p.c.world.stamp<=.15
+                or max(map(abs,p.road.k[p.i:p.i+8]))>.004):
+            self.straight=None
+            return False
+        if self.straight is None or s.seq!=self.straight[1]+1:
+            self.straight=(s.t,s.seq)
+        since=self.straight[0]
+        self.straight=(since,s.seq)
+        return s.t-since>=.65
 
     @staticmethod
     def clear(p,s,slip,heading,error,feed,gap):
@@ -113,7 +139,15 @@ class Slide:
             if ok and feed*self.side>0 and s.t-self.began<duration:
                 return (0,0,1),True
             self.released=s.t
-        # No second pulse on this road. Ramp back to the requested power
+            if ok and feed*self.side>0 and s.t-self.began>=duration:
+                self.exit=(p.i,s.hp)
+        if self.exit and self.recovered(p,s,slip,heading,error):
+            # Arm for a later distinct bend. An ordinary steering frame
+            # separates recovery from every possible initiation.
+            self.began=self.released=self.exit=self.straight=None
+            self.last=s
+            return pedals,False
+        # Ramp back to the requested power
         # over regrip. Never alter the service brake or ordinary stop.
         t=s.t-self.released
         if 0<=t<.8 and gas and not brake and not hand:

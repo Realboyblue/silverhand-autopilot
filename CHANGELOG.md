@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-alpha.5 · private lab build
+
+- Full Send cars refresh the forward scan earlier at low frame rates. A settled passing line can use the longer view when the whole vehicle fits inside the observed corridor.
+- After clearing a queue, prefer a supported straight path over a diagonal crossing toward the opposite verge. Maintain open-road pace when every observed pursuing unit is behind and falling back.
+- A clean Hoon rotation can rearm for a later bend after measured straight running. A lost signal or aborted pulse blocks rearming on that leg.
+- Optional Handling v1 activity is checked against the mounted car. Measured thrust can increase the braking reserve.
+- Offline only. This version has no gameplay score.
+
 ## 1.0.0-alpha.4 · 2026-12-29 · private
 
 - Full Send can make room for a parallel stop by dropping behind a moving car alongside. A second car closing in the target lane can extend the wait. The normal road, traffic and parking checks still apply. Precision and Johnny retain their previous tactical decisions.

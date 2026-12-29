@@ -43,7 +43,8 @@ def read_frame(retry=True, *, live=False):
         return None
     a = raw.split()
     age=time.time()-stamp
-    if (len(a)!=25 or a[0]!=a[-1] or not a[0].isdigit() or
+    valid_size=len(a)==25 or (len(a)==26 and a[24] in ('1','2','3'))
+    if (not valid_size or a[0]!=a[-1] or not a[0].isdigit() or
             not all(math.isfinite(float(x)) for x in a[3:-1]) or
             not 0<float(a[4])<LEASE_LIMIT or not -.01<=age<LEASE_LIMIT):
         raise ValueError(f"invalid vehicle or expired observer {age:.3f}s ({len(a)})")

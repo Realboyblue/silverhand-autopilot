@@ -33,3 +33,27 @@ def roadblock(net,pilot,s,threats):
             k=road.ids[j]
             if k!=root and abs(road.p[j]-a.pos)<2.6 and abs(road.deck[j]+.42-a.height)<1.8:
                 return k
+
+
+def pulling_away(world,s,threats):
+    """A fresh rear chase need not cap an already clear straight at cruise.
+
+    Keep these actors in the ordinary collision and interception sweeps.
+    A cut across the car's path, a closing unit or a missing observation
+    always loses the exception. No inferred wanted level or escape.
+    """
+    if not threats or s.speed<20 or not 0<=s.t-world.stamp<=.15:
+        return False
+    p,f=complex(s.x,s.y),complex(s.fx,s.fy)
+    if abs(f)<.98:
+        return False
+    for a in threats:
+        if (not a.police or not a.pursuing or abs(a.turn_rate)>.12
+                or a.stamp!=world.stamp or (a.heading/f).real<.96):
+            return False
+        v=a.velocity/f
+        q=(a.pos-p)/f+v*(s.t-a.stamp)
+        if (q.real>=-14-a.error or not 2<=v.real<s.speed-1
+                or abs(v.imag)>1.5):
+            return False
+    return True

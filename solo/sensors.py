@@ -377,7 +377,7 @@ class Sensor:
             self.dist=0.
         if self.batch is None:
             return
-        for _ in range(min((7 if self.long else 5) if self.fast else (3 if s.seq%4==1 else 8) if self.long else 4 if self.extended else 3,self.left)):
+        for _ in range(min((7 if self.long else 5) if self.fast else (3 if getattr(self,"traffic_tick",s.seq%4==1) else 8) if self.long else 4 if self.extended else 3,self.left)):
             tag,x,y,fx,fy=next(self.batch)
             q,f=complex(x,y),complex(fx,fy)
             dist=abs(q-p)
@@ -479,9 +479,20 @@ class Sensor:
 
     def observe(self,s):
         p,f=complex(s.x,s.y),complex(s.fx,s.fy)
+        tick=s.seq%4==1
+        # The game emits sequence 1 as its first scan. Some fixtures
+        # prime the observer with a synthetic frame zero.
+        if self.scan and self.scan[0]>0 and getattr(self,'full_send_car',False):
+            frames=s.seq-int(self.scan[0])
+            if self.sprint and self.long:
+                tick=frames>=4 or (s.planar>=18 and frames>=3 and s.t-self.scan_time>=.135)
+            else:
+                tick=tick or frames>=4
+        self.traffic_tick=tick
         refreshed=self.sections(s,p)
-        if self.scan and ((s.seq%4!=1 and not refreshed) or self.fault=='stale' and 3<s.t<3.18):
+        if self.scan and ((not tick and not refreshed) or self.fault=='stale' and 3<s.t<3.18):
             return self.scan
+        self.scan_time=s.t
         rows=[s.seq,s.t,s.x,s.y,s.z,s.fx,s.fy,s.fz]
         for d in (9,23,38):
             for y in (-5,-2.5,0,2.5,5):

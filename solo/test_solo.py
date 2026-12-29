@@ -291,7 +291,8 @@ class Solo(unittest.TestCase):
 
     def test_actor_filter_is_identity_scoped(self):
         source=render()
-        self.assertIn("IsTagged(o:GetEntityID(),'SilverhandDriverModelsStandIn')",source)
+        self.assertIn("local entity=o:GetEntityID()",source)
+        self.assertIn("IsTagged(entity,'SilverhandDriverModelsStandIn')",source)
 
     def test_reserve_exit_beyond_sensor_range(self):
         from lattice import Planner,Curve

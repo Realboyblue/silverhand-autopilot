@@ -217,7 +217,9 @@ def drive(token,first,policy,name,backend=Controller):
             if probe and not (ack and policy.park_ack(s)):
                 policy.park_interrupted()
                 label='park-wait'
-            print(stamp-start,*vars(s).values(),s.speed,steer,rt,lt,hand,label,min(scan[1:10]),min(scan[-3:]),file=log)
+            # Keep legacy column numbers for local playback tools.
+            print(stamp-start,*(v for k,v in vars(s).items() if k!='assist'),s.speed,
+                  steer,rt,lt,hand,label,min(scan[1:10]),min(scan[-3:]),s.assist,file=log)
             if label=='arrived' and policy.completed:
                 return label
             publish(token,s.seq,'recovery' if label in ('reverse','skid-stop','arrest') else policy.event)
@@ -566,6 +568,8 @@ class Trip:
     def make_driver(self,road):
         driver=self.profile.apply(Pilot(road,road.end-int(hasattr(road,"reverse_lane")),self.cruise,self.log))
         driver.c.sensor=self.sensor
+        if self.sensor is not None:
+            self.sensor.full_send_car=driver.c.full_send_car
         return driver
 
     def can_survey(self,s):

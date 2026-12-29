@@ -152,7 +152,7 @@ def impacts(car,prev,sensor,hits,rec,half,wide):
     return reason
 
 
-def run(case,mode='precision',limit=140,trace=None,*,restart=None,genes=None,advisor=None,sectors=None,hoon=False):
+def run(case,mode='precision',limit=140,trace=None,*,restart=None,genes=None,advisor=None,sectors=None,hoon=False,intervals=None):
     first=case.start
     s=first
     profile=Profile.parse({'precision':'22','johnny':'29','full':'37'}[mode],
@@ -233,15 +233,25 @@ def run(case,mode='precision',limit=140,trace=None,*,restart=None,genes=None,adv
     if not place(car,s,case.scene):
         return finish('unsupported start')
     hitch={'hitch':.2891266,'hitch164':.164,'hitch270':.270,'hitch600':.600}.get(case.fault)
+    # A recorded schedule supplies only intervals, never future poses,
+    # traffic or decisions. Do not fill a truncated trace with random dt.
+    clock_samples=iter(intervals) if intervals is not None else None
+    if clock_samples is not None and hitch:
+        raise ValueError('choose recorded intervals or a synthetic interruption')
     suspended=None
     with redirect_stdout(log):
         while s.t<limit:
-            dt=rng.uniform(.026,.041)
+            dt=rng.uniform(.026,.041) if clock_samples is None else next(clock_samples,None)
+            if dt is None:
+                return finish('timing exhausted')
+            if not math.isfinite(dt) or dt<=0:
+                raise ValueError('invalid frame interval')
             prev=s
             if hitch and s.seq==65:
+                dt=hitch
+            if dt>=NEUTRAL_AFTER:
                 # The game advances with delayed controls, but no intervening
                 # observation reaches the driver. Model the neutral watchdog.
-                dt=hitch
                 if dt>=LEASE_LIMIT:
                     return finish('observer expired')
                 car.step(cmd,NEUTRAL_AFTER)

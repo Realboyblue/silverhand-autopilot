@@ -177,7 +177,8 @@ def drive(token,first,policy,name,backend=Controller):
                 print('reacquire',s.seq,generation,flush=True)
             prev=s.seq
             scan=list(map(float,FRAME.with_name("scan").read_text().split()))
-            if (len(scan)!=33 and not (len(scan)==35 and (
+            aimed=(len(scan)==36 and 2e9<scan[30]<3e9 and abs(scan[32])<=.025)
+            if (len(scan)!=33 and not ((len(scan)==35 or aimed) and (
                     1e9<scan[30]<2e9 and (58<=scan[31]<=160 or scan[31]==200) or
                     2e9<scan[30]<3e9 and (58<=scan[31]<=280 or scan[31]==300)))) or not 0<=s.seq-scan[0]<=5 or not all(map(math.isfinite,scan)):
                 continue

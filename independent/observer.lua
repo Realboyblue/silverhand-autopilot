@@ -411,11 +411,27 @@ local function scan(car,p,f)
         -- actor or a ground sample. A hit anywhere shortens available range.
         local reach=sprint.long and 280 or 160
         local depth=sprint.long and 300 or 200
+        -- Aim the far fan parallel to a recently sampled road tangent.
+        -- Two degrees of yaw at 150 m can point beyond the next lane.
+        -- The host must prove the swept path inside this exact fan.
+        local aim=0
+        if sprint.long and mountedSurvey and line and line.epoch==epoch and
+           line.token==sprint.token and clock-line.stamp<=.40 then
+            for _,row in ipairs(line) do
+                local along=(row.x-p.x)*f.x+(row.y-p.y)*f.y
+                if along>=100 and along<=150 and row.z>-900 then
+                    local dot=row.fx*f.x+row.fy*f.y
+                    local side=row.fy*f.x-row.fx*f.y
+                    if dot>.98 and math.abs(side)<=.025*dot then aim=side/dot end
+                    break
+                end
+            end
+        end
         local trace
         local function probe(y,group,grade,label)
             local start=grade and 2.85 or 58
             local diff=grade and grade-f.z or 0
-            local a,b=at(start,y,.68+start*diff),at(reach,y,.68+reach*diff)
+            local a,b=at(start,y+start*aim,.68+start*diff),at(reach,y+reach*aim,.68+reach*diff)
             local hit,r=sq:SyncRaycastByCollisionGroup(a,b,group,false,false)
             if hit then
                 local function distance(h)
@@ -478,6 +494,7 @@ local function scan(car,p,f)
         if trace then trace:close() end
         out[#out+1]=tag
         out[#out+1]=depth
+        if aim~=0 then out[#out+1]=aim end
     end
     for i=-1,1 do
         local d=100
@@ -630,6 +647,10 @@ local function update(dt)
     elseif mountedSurvey and scanSeq and seq-scanSeq>=4 then
         -- Back on the short survey, bridge to its regular cadence.
         trafficTick=true
+    end
+    -- Four slow frames can outlive the 210 ms stationary-track chain.
+    if mountedSurvey and scanSeq and seq-scanSeq>=3 and clock-scanTime>=.15 and v.x*v.x+v.y*v.y<9 then
+        trafficTick=seq-scanSeq>=4 or (seq-scanSeq>=3 and clock-scanTime>=.15)
     end
     local refreshed=false
     if interrupted then

@@ -261,7 +261,8 @@ def contact(p,q,f,z,t0,t1,bodies,half,wide,*,creep=False,brush=False,graze=False
         # Only an identified parallel car may be displaced sideways.
         # Keep longitudinal, yaw, uncertainty and fixed-object margins.
         # An overlap through the nose or a crossing is still a hard veto.
-        if (brush and b.ordinary_car and h.real>.997 and abs((b.v/f).imag)<.25
+        if (brush and (brush is True or brush==(b.identity,))
+                and b.ordinary_car and h.real>.997 and abs((b.v/f).imag)<.25
                 and min(abs(a.imag),abs(d.imag))>=2.04 and a.imag*d.imag>0
                 and abs(d.imag)>=abs(a.imag)-.12):
             comfort=.39
@@ -1644,6 +1645,64 @@ class Planner:
                         o.cost-=min(14.,.55*gain+.4*(o.limit-v.real))
                 break
 
+    def leave_quarter(self,s,i,e,heading,bands,bodies,choices):
+        """Clear a stationary neighbour behind one door on a supported tangent.
+
+        A separate stopped car across the road still gets its full sweep.
+        Aiming directly for lane centre can turn the tail into the neighbour.
+        Fit a longer settling arc along the measured approach direction.
+        """
+        c,w,r=self.c,self.c.world,self.c.road
+        if (not self.sprint_car or not choices or not all(
+                o.reason=='body' and o.room<1 for o in choices)
+                or self.waiting or self.threats or self.resume_pass or self.flank_side
+                or self.tight_approach or c.transient or c.hits or c.crests
+                or c.end-i<60 or not hasattr(r,'junction') or r.junction[i]<25
+                or abs(heading)>.11 or max(map(abs,r.k[i:i+16]))>.015
+                or s.air or abs(s.fz)>.06 or s.hp<25 or s.speed<-.08
+                or not 0<=s.t-w.stamp<.13 or not 0<=s.seq-w.seq<=4):
+            return
+        active=self.squeeze_start
+        if active:
+            began,station,hp=active
+            if not 0<=s.t-began<3.5 or s.hp<hp-.25 or s.planar>2.6:
+                return
+        elif s.planar>.14:
+            return
+        p,f=complex(s.x,s.y),complex(s.fx,s.fy)
+        neighbour=None
+        for key,a in w.tracks.items():
+            q=(a.pos-p)/f
+            if abs(q)>20:
+                continue
+            if (a.police or a.pedestrian or not a.ordinary_car or a.pursuing
+                    or key not in w.observed or a.stamp!=w.stamp or a.error>.06
+                    or abs(a.velocity)>.08 or abs(a.turn_rate)>.025
+                    or abs(a.height-s.z)>.6 or a.still_s<.45):
+                return
+            if -6<q.real<-.6 and 2.25<=abs(q.imag)<3.1:
+                if (neighbour is not None or (a.heading/f).real<.995
+                        or q.imag*heading>0):
+                    return
+                neighbour=key,q
+            elif abs(q.real)<8 and abs(q.imag)<3.15:
+                return
+        if neighbour is None:
+            return
+        key,q=neighbour
+        slope=tan(heading)
+        for length,factor in ((15.,.5),(22.,.5),(18.,.85)):
+            goal=e+clamp(factor*length*slope,-1.3,1.3)
+            if abs(goal)>2.65:
+                continue
+            curve=Curve(i,e,slope,goal,length,s.planar*self.lag)
+            test=self.assess(s,i,e,curve,bands,bodies,brush=(key,))
+            if test.room>=14 and test.limit>=4 and test.cost<float('inf'):
+                test.limit=2.
+                test.reason='squeeze'
+                choices.append(test)
+                return
+
     def force_gap(self,s,i,e,heading,bands,bodies,choices):
         """Spend a small amount of door clearance to escape a squeeze."""
         c,w,r=self.c,self.c.world,self.c.road
@@ -2441,6 +2500,7 @@ class Planner:
                     option.cost+=max(0,min(38,68-option.room))
         if tracks and not late and site is None and not follow and not self.flank_side:
             self.force_gap(s,i,e,heading,bands,bodies,choices)
+            self.leave_quarter(s,i,e,heading,bands,bodies,choices)
         allowed=[o for o in choices if o.cost<float('inf')]
         if not choices:
             self.best=None

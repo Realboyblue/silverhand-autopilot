@@ -236,22 +236,27 @@ class PostField:
         p,f=complex(s.x,s.y),complex(s.fx,s.fy)
         scale=abs(f)
         r=self.radius/scale
-        far=len(depths)==35
+        far=len(depths) in (35,36)
+        aim=depths[32] if len(depths)==36 else 0.
         long=far and depths[30]>2e9
         reach=280 if long else 160
         count=15 if long else 9
-        for point,height in self.nearby(p-14*f,p+(reach if far else 58)*f,6+self.radius):
+        spread=abs(aim)*reach
+        for point,height in self.nearby(p-14*f,p+(reach if far else 58)*f,6+self.radius+spread):
             local=(point-p)/f
-            if abs(local.imag)>6+r:
+            if abs(local.imag)>6+r+spread:
                 continue
             if far and 58-r<=local.real<=reach+r:
                 # Nearest of the parallel Static extension beams.
-                side=.2*max(-count,min(count,round(local.imag/.2)))
-                h=r*r-(local.imag-side)**2
+                across=local.imag-local.real*aim
+                side=.2*max(-count,min(count,round(across/.2)))
+                norm=1+aim*aim
+                h=r*r*norm-(across-side)**2
                 if h>=0:
-                    dx=sqrt(h)
-                    hit=max(58.,local.real-dx)
-                    if (local.real+dx>=58 and hit<=reach and
+                    center=local.real+(across-side)*aim/norm
+                    dx=sqrt(h)/norm
+                    hit=max(58.,center-dx)
+                    if (center+dx>=58 and hit<=reach and
                             abs(s.z+.68+hit*s.fz-height)<=self.height_band):
                         depths[31]=min(depths[31],hit)
             if 2.85-r<=local.real<=58+r:
@@ -488,6 +493,8 @@ class Sensor:
                 tick=frames>=4 or (s.planar>=18 and frames>=3 and s.t-self.scan_time>=.135)
             else:
                 tick=tick or frames>=4
+            if s.planar<3:
+                tick=frames>=4 or (frames>=3 and s.t-self.scan_time>=.15)
         self.traffic_tick=tick
         refreshed=self.sections(s,p)
         if self.scan and ((not tick and not refreshed) or self.fault=='stale' and 3<s.t<3.18):
@@ -506,6 +513,17 @@ class Sensor:
         extension=[]
         far=(self.sprint and self.sprint[1]==s.epoch and 0<=s.seq-self.sprint[0]<=5)
         long=far and self.long
+        aim=0.
+        if long and getattr(self,'full_send_car',False) and self.arc_line:
+            epoch,token,stamp,line=self.arc_line
+            if self.sprint[1:]==(epoch,token) and 0<=s.t-stamp<=.4:
+                for _,point,axis,z,*_ in line:
+                    if 100<=((point-p)*f.conjugate()).real<=150 and z>-900:
+                        d=axis*f.conjugate()
+                        if d.real>.98 and abs(d.imag)<=.025*d.real:
+                            aim=d.imag/d.real
+                        break
+        ray=f*complex(1,aim)
         distance=280 if long else 160
         # Optional camera dropout at a junction. Only the first vehicle
         # on each physical cross ray can restore a lost outer track.
@@ -534,7 +552,7 @@ class Sensor:
                 continue
             if far and abs(b.z-s.z-s.fz*local.real)<2:
                 reach=b.half+b.wide
-                if 58-reach<=local.real<=distance+reach and abs(local.imag)<=(3. if long else 1.8)+reach:
+                if 58-reach<=local.real<=distance+reach and abs(local.imag-aim*local.real)<=(3. if long else 1.8)+reach*(1+abs(aim)):
                     extension.append(b)
             if abs(b.z-s.z)<2:
                 nearby.append(b)
@@ -579,8 +597,10 @@ class Sensor:
             for b in extension:
                 step,count=(.2,15 if long else 9) if b.kind==3 else (.75,4 if long else 2)
                 for i in range(-count,count+1):
-                    depth=min(depth,58+(distance-58)*beam(p+f*complex(58,i*step),(distance-58)*f,b))
+                    depth=min(depth,58+(distance-58)*beam(p+58*ray+f*complex(0,i*step),(distance-58)*ray,b))
             scan.extend(((2000000000 if long else 1000000000)+self.sprint[2],depth))
+            if aim:
+                scan.append(aim)
         for y in (-1,0,1):
             origin=p+f*complex(-2.9,y)
             scan.append(min([100.]+[2.9+11.1*beam(origin,-11.1*f,b) for b in nearby]))
@@ -599,11 +619,11 @@ class Sensor:
                     local=(b.p-p)/f
                     reach=b.half+b.wide
                     if (not 2.85-reach<=local.real<=distance+reach or
-                            abs(local.imag)>3.+reach or abs(b.z-s.z-grade*local.real)>=2):
+                            abs(local.imag-aim*local.real)>3.+reach*(1+abs(aim)) or abs(b.z-s.z-grade*local.real)>=2):
                         continue
                     step,count=(.2,15) if b.kind==3 else (.75,4)
                     for i in range(-count,count+1):
-                        hit=beam(p+f*complex(2.85,i*step),(distance-2.85)*f,b)
+                        hit=beam(p+2.85*ray+f*complex(0,i*step),(distance-2.85)*ray,b)
                         scan[31]=min(scan[31],max(58.,2.85+(distance-2.85)*hit))
                 if self.posts is not None:
                     extra=scan.copy()

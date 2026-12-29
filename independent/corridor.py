@@ -229,6 +229,7 @@ class Corridor:
         self.kerb_release=False
         self.kerb_start=None
         self.flat_out=self.long_range=False
+        self.aim=0.
         self.measured_pitch=None
         self.sight=None
         self.long_batch=-1
@@ -260,7 +261,7 @@ class Corridor:
         r,w=self.road,self.world
         q=(r.p[j]+1j*y*r.f[j]-w.origin)/w.forward
         pitch=w.pitch if self.measured_pitch is None else self.measured_pitch
-        return (0<q.real<=(280 if self.long_range else 160) and abs(q.imag)+width<=(3. if self.long_range else 1.8) and
+        return (0<q.real<=(280 if self.long_range else 160) and abs(q.imag-q.real*self.aim)+width*(1+abs(self.aim))<=(3. if self.long_range else 1.8) and
                 abs(r.deck[j]+.42-w.altitude-q.real*pitch)<=.42)
 
     def pass_sections(self,i,indices):
@@ -557,6 +558,12 @@ class Corridor:
 
     def rays(self,s,i,scan):
         w=self.world
+        self.aim=0.
+        if len(scan)==36:
+            if not (self.full_send_car and 2e9<scan[30]<3e9 and abs(scan[32])<=.025):
+                raise ValueError('invalid road fan')
+            self.aim=scan[32]
+            scan=scan[:32]+scan[33:]
         if w.seq!=scan[0] or not 0<=s.t-w.stamp<.25:
             raise ValueError("unsynchronised scan")
         if w.ramp_entry(s):

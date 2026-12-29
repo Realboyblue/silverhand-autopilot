@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.6 · private lab build
+
+- Full Send cars align long-range rays with a fresh road tangent on a shallow heading mismatch. Credit only the space measured by those rays.
+- Survey stationary traffic sooner at low frame rates and test a low-speed exit past a confirmed ordinary car behind one door.
+
 ## 1.0.0-alpha.5 · private lab build
 
 - Full Send cars refresh the forward scan earlier at low frame rates. A settled passing line can use the longer view when the whole vehicle fits inside the observed corridor.

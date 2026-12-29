@@ -111,6 +111,7 @@ local sq={SyncRaycastByCollisionGroup=function(_,a,b,g)
         end
     end
     if b.x==280 then
+        if expectedAim then assert(math.abs(b.y-a.y-expectedAim*(b.x-a.x))<1e-6) end
         counts=counts+1
         local extra=a.x<4
         local slope=extra and grade or .0244
@@ -136,10 +137,17 @@ local function probe()
     counts,groups=0,{}
     scan({GetEntityID=function() return {hash=13} end},{x=0,y=0,z=.42},{x=1,y=0,z=.0244})
     assert(groups.Static and groups.Terrain and groups.Vehicle and groups.Character)
-    assert(#payload==35)
+    assert(#payload==(expectedAim and 36 or 35))
+    if expectedAim then assert(math.abs(payload[33]-expectedAim)<1e-7) end
 end
 probe()
 assert(counts==49 and payload[31]==2987654321 and payload[32]==172)
+mountedSurvey,expectedAim=true,.02
+centreline={epoch=1,stamp=0,token=sprint.token,{x=115,y=2,z=0,fx=1,fy=.02}}
+probe()
+centreline.token,expectedAim=1,nil
+probe()
+centreline=nil
 passingSurvey=true
 for _,v in ipairs({0,.015,-.025}) do
     grade=v

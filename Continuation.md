@@ -13,7 +13,7 @@ Source lineage is Project Silverhand / RoadPilot silverhand-independent at 8aaca
 
 ### Parallel stops in alpha.2
 
-The alpha.1 Full Send diagnostic reached the original pin gate but found no usable support at the first judgment. It abandoned that approach and failed to make progress. Retest the same car and destination on Stock. Look for `checking parallel stop` followed by measured `same_deck` and the acknowledged neutral handoff. A reroute, timeout or manual takeover is still a failed attempt.
+The alpha.1 Full Send diagnostic reached the original pin gate but found no usable support at the first judgment. It abandoned that approach and failed to make progress. The subsequent standalone run on Stock stopped short of this check. Look for `checking parallel stop` followed by measured `same_deck` and the acknowledged neutral handoff. A reroute, timeout or manual takeover is still a failed attempt.
 
 For a qualifying stopped car, `Pilot.at_rest` rejects outstanding requests and starts a single 1.2 second hold. `terminal.parallel_sections` computes the footprint and pin stations. `Corridor.ask` reserves an ordinary road pair and issues up to seven terminal pairs per batch. An interruption discards prior proof and rest time while retaining the original deadline. Release still requires fresh traffic, connected road support and the original physical gate. Keep the trip, progress, freshness and takeover limits intact.
 
@@ -40,3 +40,9 @@ The next task is the private gameplay matrix in PunchCard.md. Keep this package 
 ## Optional source utility
 
 See [the graph converter](tools/graph/README.md) for preparing your own local cache from three matching decoded records. Only the converter and synthetic fixtures are in this repository. The player ZIP is unchanged. Use an authorized source for all inputs.
+
+## Standalone field result for alpha.2
+
+A matched Hoon start and pin with other modules absent stopped beside a curved kerb. The 1,747 m route stalled after 595 m. A replacement could not be found and the controller handed back on its progress deadline after 69.77 s. Native AutoDrive was inactive and vehicle health unchanged. No arrival. The terminal resurvey was never reached. All devices and temporary files were removed after the run and the private installation hash check passed.
+
+A separate manual forward-left move after controller shutdown cleared the location with about 7 m of displacement and no health loss. The saved support, pose and sweep observations belong in the private evidence store. Use a physically checked departure from a narrow edge, with all support and contact constraints present. No credit for moving under manual control. Do not combine the first two revisions into a single arrival score.

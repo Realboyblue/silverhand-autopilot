@@ -7,7 +7,7 @@
 | Offline regression | 430 passing, including seven focused parallel stop tests |
 | Survey timing | Synthetic two-batch case covered eight stations in 0.88 s at 80 ms per tick. The Lua observer also processed both requests with stubbed queries |
 | Safety checks | Missing support, wrong deck, divider, stale traffic, motion and interruption cannot grant arrival |
-| Standalone gameplay | Pending retest of the original paired destination with Full Send and Stock handling |
+| Standalone gameplay | Failed before reaching the terminal. Standalone Full Send, Stock Hoon. 595 m, 69.77 s, 112.74 km/h peak, 527.39 m remaining, no net progress beside a kerb. No arrival resurvey exercised. |
 | Public distribution | Held pending live validation and a practical graph prerequisite |
 
 ## 1.0.0-alpha.1
@@ -17,7 +17,7 @@
 | Source lineage | Independent controller frozen at RoadPilot 8aacabc, followed by this standalone split |
 | Automated checks | 423 passing, including synthetic car and motorcycle rollouts, Lua callbacks, simulated pad timing and isolated ZIP imports |
 | Local packaging | Explicit file list, byte reproducibility test, SHA-256 verified |
-| Standalone gameplay | Full Send on Stock failed. A stopped car inside the 4 m gate had no usable support rows, rerouted immediately and then timed out without progress |
+| Optional modules installed | Full Send on Stock failed. A stopped car inside the 4 m gate had no usable support rows, rerouted immediately and then timed out without progress |
 | Public distribution | Held pending live results and a practical lane graph prerequisite |
 
 The parent project recorded a queue diagnostic on 8aacabc that ended at rest 3.82 m from its marker after 1,748 m and 122.98 s without recorded health loss. A later attempt ended in takeover. Both predate this split. Damage alone cannot count contacts. Neither run qualifies this version.

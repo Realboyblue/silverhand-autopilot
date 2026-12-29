@@ -41,7 +41,7 @@ CET exports `GetMod('SilverhandAutopilot').isDriving(vehicleIdString)`. After ho
 
 Handling v1 supplies profile metadata via `getResponse(id)`. No certified numeric response is available. Preserve measured local braking limits and stock numerical assumptions. Only the exact SilverhandDriverModelsStandIn tag can exclude a seated stand-in from traffic queries. An unavailable tag lookup retains the actor.
 
-A separate Handling 0.1.1 RC1 trial in Performance Grip with Auto scope observed activity in 84 of 273 native AutoDrive frames and zero of 243 frames outside native AutoDrive, including takeover. This checks native scope only. The independent controller still needs its own integration trial. No acceleration, grip or brake coefficients can be inferred from those counts.
+A separate Handling 0.1.1 RC1 trial in Performance Grip with Auto scope observed activity in 84 of 273 native AutoDrive frames and zero of 243 frames outside native AutoDrive, including takeover. This checks native scope only. The independent controller was tested in alpha.3 below. No acceleration, grip or brake coefficients can be inferred from those counts.
 
 The next task is the private gameplay matrix in PunchCard.md. Keep this package private until it passes and the graph requirement can be met by intended users.
 
@@ -54,3 +54,11 @@ See [the graph converter](tools/graph/README.md) for preparing your own local ca
 A matched Hoon start and pin with other modules absent stopped beside a curved kerb. The 1,747 m route stalled after 595 m. A replacement could not be found and the controller handed back on its progress deadline after 69.77 s. Native AutoDrive was inactive and vehicle health unchanged. No arrival. The terminal resurvey was never reached. All devices and temporary files were removed after the run and the private installation hash check passed.
 
 A separate manual forward-left move after controller shutdown cleared the location with about 7 m of displacement and no health loss. The saved support, pose and sweep observations belong in the private evidence store. Use a physically checked departure from a narrow edge, with all support and contact constraints present. No credit for moving under manual control. Do not combine the first two revisions into a single arrival score.
+
+## Full Send with Performance Grip in alpha.3
+
+One private Hoon trip with the released 0.1.1 beta in Autonomous scope. Native AutoDrive stayed off and the original pin remained. Grip responded in 3,296 of 4,738 active samples, then zero of 296 following handback. Keep Stock numerical predictions. No measured vehicle health change.
+
+The car drove past the prior stall with different traffic. At the parallel stop it missed the pin by 7.624 m horizontally. A moving car on the target side stayed alongside until too late for a safe change. The controller was 2.62 m to the wrong side of its reference. The pin lay 5 m to the other side. The rest decision correctly refused credit. The car took a 1,572 m reroute. The host recorded 132 reacquisitions, a late decision, lease expiry and handback at 17.67 m/s with 282 m remaining. An operator braked afterwards. The 2,942 m drive took 263.106 s with 39 s below 0.5 m/s and a 109.8 km/h peak. Failed journey. No proof of a kerb escape.
+
+Prioritize a safe slot behind live adjacent traffic early enough to complete the lateral transition to the original pin. Keep the physical stop, actor sweep, stale input and neutral handoff gates unchanged. Diagnose the final expiry separately. The game trace records several long frames but lacks complete wall-clock decision timing.

@@ -7,7 +7,8 @@
 | Offline regression | 435 passing, including five focused kerb recovery tests |
 | Stationary survey | The shipped Lua routine returned all 15 strips in five frames with simulated ray queries |
 | Simulated vehicle | Mirrored narrowing kerbs, one measured retreat and over 19 m of forward progress with delayed controls. A tighter verge or stale rows prevented departure |
-| Standalone gameplay | Pending. Retest the narrowing kerb and the parallel stop separately |
+| Standalone gameplay | Stock remains untested on this revision. Retest the narrowing kerb and the parallel stop separately |
+| Full Send with Grip 0.1.1 | Failed after 2,942 m in 263.106 s. Missed the first approach by 7.624 m laterally, then handed back during the reroute. No native actuation. |
 | Public distribution | Held pending live results and a practical graph prerequisite |
 
 ## 1.0.0-alpha.2

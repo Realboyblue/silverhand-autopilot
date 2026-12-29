@@ -1,8 +1,15 @@
 # Engineering handoff
 
-## Version 1.0.0-alpha.3
+## Version 1.0.0-alpha.4
 
 Source lineage is Project Silverhand / RoadPilot silverhand-independent at 8aacabc. This is a separate codebase with a new CET ID and bindings. The production planner and feedback paths are retained. Only the lab speed override and pedal-lock experiment were removed from the driving policy. No external presentation code is assembled.
+
+### Current private build
+
+- Alpha.4 has no gameplay score. Recheck the same Hoon destination with Grip and Autonomous selected, then the standalone Stock case. Only use an isolated game session with exclusive input and no competing game. Never let automation start over a player’s game.
+- In `Planner.paired_yield` a fresh ordinary car in the target corridor can buy an earlier gap. Only the Full Send car speed request changes. Active commitments, rear traffic, pedestrians, police, pavement checks and handoff still constrain the result. The last approach in alpha.3 allowed a reserved actor to stay beside the car. A replay using snapshots and the original directed route produced an earlier speed cap at 105 and 90 m remaining. Only the proposed cap was evaluated there.
+- In `engine.drive` a valid long frame on a continuing forward trip can submit one silent survey before replanning. With 178/134/136 ms frames and a synthetic 50 ms replan, the previous host lost the first observation. The revised host sends it without authorizing movement. The disarmed pad resumed only after two new decisions. Original timeouts and takeover checks remain. The timing reconstruction cannot establish that the actual car would finish.
+- Run `PYTHONPATH=solo:independent python3 -B -m unittest test_paired_yield test_parallel_stop test_survey_lease test_lease_lifecycle`. Observe the live lane change, final offset, surface proof and neutral acknowledgement separately. Preserve a failed approach even if the car later reroutes.
 
 ### Where to start
 

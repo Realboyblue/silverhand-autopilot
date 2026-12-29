@@ -853,6 +853,8 @@ class Pilot:
                     s,planner,curve,key,a,i,gap,p,f))
         speed=min(option.limit,pace,speed_limit(gap,0,planner.brake,planner.power,lag),
                   closing_limit(s,tracks,planner.brake,planner.power,lag))
+        if sprint:
+            speed=min(speed,planner.paired_yield(s,i,e))
         # A paired approach extends the reference past the pin for both
         # vehicle types. Brake for the pin, never the end of that runout.
         parallel=(self.end==r.end and left<=14 and getattr(r,'stop_bound',None)

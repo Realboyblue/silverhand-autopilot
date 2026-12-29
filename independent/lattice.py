@@ -631,6 +631,62 @@ class Planner:
                     break
         return limit
 
+    def paired_yield(self,s,i,e):
+        """Make room behind a moving neighbour before a paired stop."""
+        c=self.c
+        r,w=c.road,c.world
+        left=c.end-i
+        if (not self.sprint_car or self.threats or self.merge_intent or self.resume_pass
+                or len(self.waiting)>1 or c.end!=r.end or not getattr(r,'stop_bound',None)
+                or not 14<left<=120 or not w.tracks or not 0<=s.t-w.stamp<=.18
+                or s.air or s.planar<1):
+            return float('inf')
+        pin=(r.goal-r.p[-1])/r.f[-1]
+        side=1 if pin.imag>0 else -1
+        site=side*(r.stop_bound-.10)
+        f=r.f[i]
+        if ((site-e)*side<2.8 or abs(e-pin.imag)<=4
+                or max(map(abs,r.k[i:i+16]))>.015 or (complex(s.fx,s.fy)/f).real<.985):
+            return float('inf')
+        p=complex(s.x,s.y)
+        limit=float('inf')
+        for key,a in w.tracks.items():
+            if (key not in w.observed or a.stamp!=w.stamp or a.police or a.pedestrian
+                    or not a.ordinary_car or abs(a.height-s.z)>1.5
+                    or abs(a.turn_rate)>.15 or (a.heading/f).real<.96):
+                continue
+            u=a.velocity/f
+            q=(a.pos+(s.t-w.stamp)*a.velocity-p)/f
+            held=key in self.waiting
+            # If a second car is catching us in the target corridor,
+            # finish letting it through before accelerating for the slot.
+            # Only count a closure within the remaining merge approach.
+            closing=u.real-s.planar
+            catch=(not self.waiting and closing>2 and -25<q.real<0
+                   and -q.real/closing<min(4.,(left+pin.real-30)/s.planar))
+            if ((self.waiting and not held) or u.real<8 or s.planar-u.real>6
+                    or abs(u.imag)>1 or abs(e+q.imag-site)>1.25
+                    or not 2.6<q.imag*side<5.6
+                    or not (catch or -8-a.error<q.real<(32 if held else 14))):
+                continue
+            # Don't brake into a follower. In the final positioning zone
+            # don't start yielding into a closing slot in the next lane
+            # either. An already slow, reserved pass can wait for both.
+            for other,b in w.tracks.items():
+                if other==key or b.pedestrian or abs(b.height-s.z)>2:
+                    continue
+                rear=(b.pos+(s.t-b.stamp)*b.velocity-p)/f
+                v=(b.velocity/f).real
+                if (-max(9.,4*v)<rear.real<=0 and -2.5<side*rear.imag<side*q.imag+2.5
+                        and (abs(rear.imag)<2.5 or left+pin.real<=90 and (s.planar>12 or not held))):
+                    return float('inf')
+            # A reserved pass needs a full delayed stop gap before the
+            # normal return sweep can release it. Preserve 30 m for the
+            # lateral move and allow six seconds for that gap to open.
+            pace=clamp((left-30)/6,5.,10.) if held else 10.
+            limit=min(limit,pace,.5*u.real)
+        return limit
+
     def finish_behind(self,s,i,e):
         # The lead can catch us again while we brake at the destination.
         # Estimate time to stop including a full brake ramp, a lateral

@@ -1,5 +1,12 @@
 # Silverhand Autopilot acceptance ledger
 
+## 1.0.0-alpha.4 · private
+
+- [x] Compare against the unmodified alpha.3 controller on synthetic parallel approaches. Fourteen cases comprise seven mirrored setups. Full Send completed 12/14 at 40 ms, 8/14 at 55 ms and 10/14 with recorded frame intervals. Alpha.3 completed 0/14 in each set. Late gaps still forced retries.
+- [x] With 22 further varied approaches and recorded frame intervals, completion rose from 2 to 15. Overlaps between simulated vehicle bodies dropped from 10 to 2. The other 5 cases retried. Both previous successes were retained. These are focused simulations with scripted actors and a Stock vehicle model, with no in-game arrival credit.
+- [x] Reproduce a delayed decision during consecutive long frames. Preserve neutral output and all manual vetoes during the gap.
+- [ ] Live validation pending. Check the first approach without an unnecessary reroute. Verify stable parking, takeover and sustained progress through irregular frame times. Score new journeys only on one frozen candidate. Keep the driver private.
+
 ## 1.0.0-alpha.3
 
 | Check | Result |

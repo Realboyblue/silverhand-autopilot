@@ -10,14 +10,14 @@ from test_lease_lifecycle import GAS, ZERO, Rig, tick
 
 
 class ColdTrip(TestCase):
-    def packets(self,timing):
+    def packets(self,timing,*,delay=None):
         case=fixture(2,'clear')
         road,_=engine.select(case.scene.net,case.start,37)
         trip=engine.Trip(road,engine.Profile.parse('37','0','hoon','1'),None,
                          case.scene.net,None,None,sensor=Mock(token=1))
         start=replace(case.start,seq=2)
         received=[]
-        clock=SimpleNamespace(now=0.,observer=0.)
+        clock=SimpleNamespace(now=0.,observer=0.,last=2)
         clock.monotonic=lambda:clock.now
         scan=Mock()
         class Wire(engine.Controller):
@@ -28,13 +28,20 @@ class ColdTrip(TestCase):
                 return self
             def poll(self):
                 self.generation=1
-        schedule=iter(timing)
+                clock.active=clock.last<2+len(timing)
+        schedule=iter(enumerate(timing,3))
+        tick_trip=trip.tick
+        def compute(s,*args):
+            result=tick_trip(s,*args)
+            clock.now+=(delay or {}).get(s.seq,0)/1000
+            clock.last=s.seq
+            return result
+        trip.tick=compute
         def read(*,live):
             self.assertTrue(live)
-            wall,dt,v=next(schedule)
+            seq,(wall,dt,v)=next(schedule)
             clock.now=(20+wall)/1000
             clock.observer+=dt/1000
-            seq=len(received)+3
             scan.with_name.return_value.read_text.return_value=' '.join(map(str,[seq]+[100.]*32))
             s=replace(start,seq=seq,dt=dt/1000,t=clock.observer,vx=v,gear=3)
             return [*vars(s).values(),seq]
@@ -42,11 +49,50 @@ class ColdTrip(TestCase):
         # while the interrupted road batch is unavailable.
         with (patch.object(engine,'frame',return_value=start),patch.object(engine,'FRAME',scan),
               patch.object(engine,'read_frame',read),patch.object(engine,'time',clock),
-              patch.object(engine,'requested',side_effect=lambda _:len(received)<len(timing)),
+              patch.object(engine,'requested',side_effect=lambda _:clock.active),
               patch.object(engine,'publish'),patch.object(type(trip.driver.c),'update',return_value=False)):
             self.assertEqual(engine.drive('test',start,trip,None,Wire),'hand')
         self.assertFalse(trip.abort)
         return received
+
+    def test_slow_observation_precedes_a_late_replan(self):
+        # Hoon reroute. Rounded long frames, synthetic 50 ms planning stall.
+        # The 600 ms lease expires before the third slow sample unless
+        # the first pair of live, neutral observations reaches the pad.
+        timing=[(120,63,17.),(343,178,17.8),(477,134,17.8),(613,136,17.7)]
+        packets=self.packets(timing,delay={4:50})
+        self.assertEqual([int(p.split()[0]) for p in packets],[3,4,5,6])
+        events=[tick(20,2),tick(110,2,age=90,cmd=None)]
+        for seq,((ms,dt,v),packet) in enumerate(zip(timing,packets,strict=True),3):
+            if seq>3:
+                self.assertEqual(packet.split()[2:],b'0 0 0 0 1 survey'.split())
+                self.assertAlmostEqual(float(packet.split()[1]),(ms+20)/1000)
+            events.append((*tick(ms+20,seq,dt=dt/1000,v=v)[:-1],packet))
+        rig=Rig().run(*events,tick(711,7,'1'),tick(755,8,'1'))
+        self.assertEqual(rig.output,[(20,GAS),(110,ZERO),(755,GAS)])
+        for veto in ('host','game','request','controller','cancel'):
+            rig=Rig()
+            with self.subTest(veto=veto),self.assertRaises(ValueError):
+                rig.run(*events,tick(711,7,'1',manual=veto),tick(755,8,'1'))
+            self.assertEqual(rig.output,[(20,GAS),(110,ZERO)])
+
+    def test_no_early_receipt_for_a_changed_or_stopping_trip(self):
+        case=fixture(2,'clear')
+        road,_=engine.select(case.scene.net,case.start,37)
+        trip=engine.Trip(road,engine.Profile.parse('37','0','hoon','1'),None,
+                         case.scene.net,None,None,sensor=Mock(token=1))
+        prior=replace(case.start,seq=9)
+        s=replace(prior,seq=10,vx=18,dt=.18)
+        self.assertFalse(trip.can_survey(s))
+        trip.last_pose=prior
+        self.assertTrue(trip.can_survey(s))
+        for changes in (dict(seq=11),dict(hp=prior.hp-1),dict(vx=-12)):
+            self.assertFalse(trip.can_survey(replace(s,**changes)))
+        for attr in ('abort','arrest','entry','surveying','pending','lift','hill_hold','physical_stop'):
+            with patch.object(trip,attr,True):
+                self.assertFalse(trip.can_survey(s),attr)
+        with patch.object(trip.driver,'retreat',True):
+            self.assertFalse(trip.can_survey(s))
 
     def test_measured_first_frame_lag_before_long_frames(self):
         # Synthetic slow frames after a delayed first decision.

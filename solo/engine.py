@@ -184,6 +184,17 @@ def drive(token,first,policy,name,backend=Controller):
             if scan[0]!=last_scan:
                 print(s.seq,*scan,file=beams)
                 last_scan=scan[0]
+            # The pad is already neutral on a long frame. Report only that
+            # observation before rebuilding the corridor. A late rebuild
+            # must never skip a live sample or send a second packet for it.
+            slow=(generation and NEUTRAL_AFTER<=s.dt<LEASE_LIMIT
+                  and s.planar>4 and not s.air and any((s.gx,s.gy,s.gz))
+                  and (s.gx,s.gy,s.gz)==(first.gx,first.gy,first.gz))
+            surveyed=slow and policy.can_survey(s) and time.monotonic()-stamp<=.025
+            if surveyed:
+                if not requested(token):
+                    return 'hand'
+                writer.submit(s.seq,stamp,(0,0,0,0),survey=True)
             steer,rt,lt,hand,label=policy.tick(s,first,scan,stamp-start)
             if not requested(token):
                 return 'hand'
@@ -193,12 +204,12 @@ def drive(token,first,policy,name,backend=Controller):
                 print('late decision',s.seq,flush=True)
                 continue
             probe=label in ('check-park','arrived')
-            # Report live cold starts distinctly from a brake request.
-            # A slow frame cannot authorize motion or resume a parked trip.
-            if (generation and label=='resense' and s.dt>=NEUTRAL_AFTER and
-                    not (steer or rt or hand or s.air) and s.planar>4 and
-                    (s.gx,s.gy,s.gz)==(first.gx,first.gy,first.gz) and
-                    any((s.gx,s.gy,s.gz))):
+            if surveyed:
+                steer=rt=lt=hand=0
+                ack=False
+            elif slow and label=='resense' and not (steer or rt or hand):
+                # A first observation without a recent prior pose still
+                # requires the original, completed cold-start check.
                 lt=0
                 ack=writer.submit(s.seq,stamp,(0,0,0,0),survey=True)
             else:
@@ -556,6 +567,15 @@ class Trip:
         driver=self.profile.apply(Pilot(road,road.end-int(hasattr(road,"reverse_lane")),self.cruise,self.log))
         driver.c.sensor=self.sensor
         return driver
+
+    def can_survey(self,s):
+        """Only a continuing forward drive may signal before the replan."""
+        prior=self.last_pose
+        return (prior is not None and s.seq==prior.seq+1 and s.hp==prior.hp>0
+                and self.driver is not None and not self.driver.retreat
+                and not (self.abort or self.arrest or self.pending or self.entry
+                         or self.surveying or self.lift or self.hill_hold)
+                and self.physical_stop is None and s.speed>4)
 
     def interrupt(self,s):
         self.park_interrupted()

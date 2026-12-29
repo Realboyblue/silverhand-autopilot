@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.4 · 2026-12-29 · private
+
+- Full Send can make room for a parallel stop by dropping behind a moving car alongside. A second car closing in the target lane can extend the wait. The normal road, traffic and parking checks still apply. Precision and Johnny retain their previous tactical decisions.
+- During a short series of long frames, the host can send a neutral observation before a costly replan. The pad still requires fresh decisions before resuming. A lost marker, stale telemetry, manual takeover or a missed deadline can still end a ride.
+- Offline checks only. Keep a hand on the brake. The previous build missed a parallel destination and released control in motion during a reroute.
+
 ## 1.0.0-alpha.3 · 2026-12-29
 
 - Preserve the request for finer ground measurements when traffic also prevents a Full Send car from restarting beside a narrowing kerb. The car can now survey the path from a potential reverse position back toward the lane.

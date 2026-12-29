@@ -1,6 +1,6 @@
 # Silverhand Autopilot
 
-**1.0.0-alpha.3 · private Linux / Proton preview for Cyberpunk 2077**
+**1.0.0-alpha.4 · private Linux / Proton preview for Cyberpunk 2077**
 
 Choose a street destination or tour without a pin. SilverhandAutopilot handles steering, throttle, braking, passing and recovery on supported cars and motorcycles. The game side observes the vehicle and road. A Python host plans a route and sends time-limited virtual gamepad commands. No other Silverhand product is required.
 
@@ -15,7 +15,7 @@ Choose a street destination or tour without a pin. SilverhandAutopilot handles s
 
 ## Install and launch
 
-1. Exit the game and any old driving host. Verify the ZIP using `sha256sum -c SilverhandAutopilot-1.0.0-alpha.3.zip.sha256` in the download directory. Extract to an empty staging folder. Keep an earlier working package and config separately.
+1. Exit the game and any old driving host. Verify the ZIP using `sha256sum -c SilverhandAutopilot-1.0.0-alpha.4.zip.sha256` in the download directory. Extract to an empty staging folder. Keep an earlier working package and config separately.
 2. Copy the staged `bin` tree to the test game root. The only installed game file should be `bin/x64/plugins/cyber_engine_tweaks/mods/SilverhandAutopilot/init.lua`. Keep the staged `SilverhandAutopilot` folder outside the game. It contains the Linux host.
 3. In the host folder, copy `host.example.toml` to `host.local.toml`. Set `game`, `lanes` and `work`. Paths are relative to the config file. Pick a fresh private work directory. The launcher creates it with mode 0700. Optional `settings` points to the test profile's UserSettings.json for the Q camera exception.
 4. Run `python3 -B launch.py check`. This reads the graph and checks the installation path. It leaves the input device alone.
@@ -30,6 +30,7 @@ Park on level ground in the driver's seat. Mark an exposed road at its centre or
 - Loose corners starts enabled. Its toggle affects the next trip. Cinematic yaw control and a model-specific rotation pulse require supporting conditions. Bikes use separate dimensions and tuning. These are driving choices only.
 - Hold **Space** to brake and take over. Steering, braking, most keys, a second ride tap, focus loss, opening menus or the CET overlay, leaving the seat, or a vehicle change cancel the ride. Alt is exempt for view controls. Q is exempt only after verifying an unambiguous camera binding. Park and request a new trip after cancellation.
 - A new destination cancels the old trip. A pin temporarily hidden by combat can retain its original XYZ. A pin disappearing close to the destination permits terminal braking and a stationary neutral check. Arrival requires verified rest within 4 m horizontally and 2 m vertically of the original target. If the slope warning appears, hold Space and park manually.
+- On a parallel destination approach, Full Send can drop behind moving traffic in the target corridor, then move across if its path is clear. Late gaps and dense queues can still force a reroute.
 - A Full Send car stopped at a narrowing road edge may briefly reverse to point back toward the lane. It checks the rear and the forward exit first. If the car stays stopped, hold Space and take over.
 - A stopped Full Send car beside a parallel lane can hold the brake for up to 1.2 seconds to measure the road under the car and the original pin. Missing or conflicting ground evidence can still cause a reroute or takeover. Manual cancellation stays available throughout.
 - Free roam chooses another directed leg at rest where possible. It can stop for takeover at a dead end. Trips are time-limited. The example host session ends after 3,400 seconds even if a vehicle is moving. Park and release early.
@@ -46,4 +47,4 @@ To remove, hold Space, park, end the ride, stop the host with Ctrl+C and exit th
 
 Derived from Realboyblue's Project Silverhand / RoadPilot independent driver, revision `8aacabcabe78027e109af481a5d61d42a89ea0fc`. This split retains the directed planner, production vehicle policy and numerical simulator. It contains no other product's assets or runtime. Cyberpunk 2077 is a CD PROJEKT RED game. This is an unofficial project.
 
-From a source checkout run `python3 -B check.py`, then `python3 -B build.py` for the ZIP and SHA-256 in dist/. Use `python3 -B build.py --stage EMPTY_DIRECTORY` for just the game tree. The split has offline regression coverage. Earlier previews failed at a parallel stop and beside a narrowing kerb. Live validation of this revision is pending. No citywide success rate, drift, escape or maximum-speed claim is established.
+From a source checkout run `python3 -B check.py`, then `python3 -B build.py` for the ZIP and SHA-256 in dist/. Use `python3 -B build.py --stage EMPTY_DIRECTORY` for just the game tree. The split has offline regression coverage. Earlier previews failed at parallel stops, beside a narrowing kerb and during a cluster of long frames. Live validation of this revision is pending. No citywide success rate, drift, escape or maximum-speed claim is established.

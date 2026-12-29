@@ -2358,6 +2358,7 @@ class Planner:
         if self.tight_approach and not self.waiting:
             offsets.extend((-.65,.65))
         bound=None
+        prepare=None
         if road.end==self.c.end and road.end-i<=90:
             bound=getattr(road,'stop_bound',None) or getattr(road,'kerb_bound',None)
         if bound:
@@ -2378,6 +2379,13 @@ class Planner:
             # follow envelope. Keep the exact in-lane site first so
             # target deduplication cannot discard the feasible stop.
             offsets.insert(0,site)
+            if (follow and self.sprint_car and getattr(road,'stop_bound',None)
+                    and not (queued or self.threats or self.resume_pass)
+                    and abs(e)<=bound and abs(heading)<.12 and road.end-i<=60):
+                # A lead can temporarily block the pin. Leave the full
+                # parking move gated, but offer an in-lane preparation.
+                prepare=clamp(site,-1.,1.)
+                offsets.append(prepare)
         if hasattr(road,'deck') and road.end==self.c.end and road.end-i<=24 and not bound:
             from terminal import approach_offset
             site=approach_offset(self.c,s.t)
@@ -2570,6 +2578,18 @@ class Planner:
             if steady:
                 feasible=steady
         best=min(feasible or preferred or choices,key=lambda o:o.cost)
+        if prepare is not None and best.reason=='body' and feasible:
+            # A body near the pin can mask the goal until it is too late
+            # to position the car. Stay within the measured stopping envelope.
+            # Only compare already feasible, fully in-lane paths. Require
+            # the entire shift to end before the obstruction. This does
+            # not release a lead, lift a speed cap or certify the stop.
+            aligned=[o for o in feasible if o.reason=='body' and o.cost<float('inf')
+                     and o.room+self.half>=best.room and o.limit>=min(best.limit,s.planar)
+                     and o.curve.start+o.curve.delay+o.curve.length<=i+o.room
+                     and o.curve.parking_line(i,road.end,prepare,bound)]
+            if aligned:
+                best=min(aligned,key=lambda o:o.cost)
         if self.waiting and self.full_send and feasible:
             best=self.extend_flank(s,i,e,bands,bodies,feasible,best)
         if self.race_car and tracks and not late and site is None and not self.flank_side:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.6.1 · private lab build
+
+- Full Send can start aligning within its lane while following moving traffic toward a parallel stop. Retain the original destination, lane envelope, stopping room checks and parking proof.
+
 ## 1.0.0-alpha.6 · private lab build
 
 - Full Send cars align long-range rays with a fresh road tangent on a shallow heading mismatch. Credit only the space measured by those rays.

@@ -192,3 +192,17 @@ class PairedYield(TestCase):
                     self.assertIsNot(self.p.planner,self.planner)
                     self.assertTrue(self.trip.completed)
                     self.worker.submit.assert_not_called()
+
+    def test_line_up_behind_a_slow_lead_without_passing_it(self):
+        for side in (-1,1):
+            for speed,advance,lead,dt in ((11,33,5,.041),(15,33,5,.054),(11,40,3,.054)):
+                with self.subTest(side=side,speed=speed,dt=dt):
+                    self.approach(side,47,speed,advance,lead,0)
+                    self.sensor.full_send_car=True
+                    option=self.planner.plan(self.s,self.i,0.,0.,0.)
+                    self.assertEqual(option.reason,'body')
+                    self.assertTrue(option.curve.parking_line(self.i,self.p.road.end,side,1.25))
+                    self.assertLess(option.curve.length+option.curve.delay,option.room)
+                    last=self.drive(dt)
+                    self.assertTrue(self.trip.completed)
+                    self.assertGreater(self.bodies[0].p.real,last.x)

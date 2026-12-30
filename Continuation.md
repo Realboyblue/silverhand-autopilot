@@ -1,6 +1,18 @@
 # Engineering handoff
 
-## Version 1.0.0-alpha.5 · offline only
+## Current private build · 1fc2055 · v1.0.0-alpha.6.2
+
+- Use matched stage062.py, begin062, safe062 and disarm062. ZIP SHA-256 `13e9d559a77a327781938e608f0043989254348b943fc377f523daa3e96e3d73`. Keep the earlier independent packages. No public distribution.
+- Private evidence autopilot07 (east), 08 (queue), 09 (queue) and 10 (queue). See PunchCard for separate outcomes. Alpha.6.1 moved into a feasible in-lane position early as a lead masked a parallel destination. That build released before arrival with a 316/71/157 ms hitch cluster. Reproduced expiry in the disarmed codec with modeled wall intervals. Alpha.6.2 preserves neutral ownership on an adjacent live survey and current brake-only decision. Silence, takeover and motion limits unchanged. Run test_survey_lease, test_lease_lifecycle, test_clearance and test_paired_yield.
+- The last run survived 150/76/110 and 173/58/167 ms frame groups. The precise earlier sequence remains a replay. Next prioritize a distinct moving queue and a longer open road. Keep the 7.9 m urban miss uncredited. Avoid repeating this city loop for marginal timing changes.
+
+## Isolated validation · December 29
+
+- Private alpha.6 source `c639874`, archive SHA-256 `7f596ebd8b13614abffae139b7a00cc276061ca5b03c3aa290bd671b6ab99fd1`. Use matching stage06.py, begin06, safe06 and disarm06. Do not mix scan protocols. Keep the separate alpha.5 archive, package05 and host05 intact.
+- Alpha.5 `6f52dfd` live Hoon evidence in private lab autopilot05 (Grip queue) and autopilot06 (Arcade east/u01/u02). Vertical support and a stop 7.9 m short do not earn u02 credit. No relaxation of arrival radius.
+- A small heading error cut a nominal 280 m survey to 82 m of usable path on east. Align with the measured road tangent and verify the actual footprint. At the queue the normal path turned the tail toward a stationary neighbour. A single rear-quarter allowance still checks every other actor. Compare test_clearance and test_grade_curtain before changing sweep geometry.
+
+## Version 1.0.0-alpha.5 · historical build notes
 
 - Private lab ZIP SHA-256 `8630ffd804a96cc64a191c891f737eeda80c310ec779d8fd7e27b4cb5e4e4f52`. The original private stage and begin/safe/disarm helpers remain pinned to alpha.4. Use the separate `stage05.py`, `begin05`, `safe05` and `disarm05` for alpha.5 only. Never mix versions. Both require exclusive lab ownership.
 - Use the scoped results in the lab. The preliminary fast scan on short surveys cost two parallel stops. After restricting the change to the long survey, all 22 rows matched the original reference exactly.

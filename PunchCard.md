@@ -1,5 +1,29 @@
 # Silverhand Autopilot acceptance ledger
 
+## Full Send · alpha.6.2 · 1fc2055
+
+- [x] Isolated gameplay, Hoon with Handling 0.1.1 Grip, original 1747 m city pin. One first-approach arrival in 133.797 s, peak 111.25 km/h, 1748 m travelled, no reroute. 55 reacquisitions, longest recorded frame 228 ms. No pin change, native actuation or observed vehicle health loss. Same-deck support confirmed by resurvey at 3.837 m horizontal error. Stationary for 5.68 s after release.
+- [x] Across a 93° heading change over three seconds, 43.2 km/h entry, minimum 19.6, exit 44.1. One stopped lead passed, zero confirmed moving passes on this revision.
+- [ ] This is one familiar diagnostic run. Traffic differed. Neither repeatability, 9/10 unfamiliar journeys, sustained moving passes, the simulated 190 km/h, slides nor wanted clearance established.
+
+## Full Send · alpha.6.1 · f1e7597
+
+- [x] Offline. When moving leads blocked a parallel stop, the earlier in-lane shift raised first-attempt completions from 5 to 15 in 36 synthetic approaches, retaining all five previous successes. All other cases required another approach. In 22 separate traffic/timing variants both had 15 completions, 5 retries and 2 simulated overlaps.
+- [ ] Gameplay. Grip city, 0/1. After 637 m at 61.90 s, the pad expired on mixed hitches. Peak 116.74 km/h. External braking after release. Never reached the revised terminal maneuver. No arrival credit.
+
+## Gameplay · c639874 · Full Send Hoon with Handling 0.1.1
+
+- [x] Badlands Arcade 777 m, pin 24 m farther along the same road. 31.83 s, peak 133.84 km/h, 19.5 s above 100. Aligned long rays in 70 samples. No 190 km/h in gameplay.
+- [x] Grip city, same pin as alpha.5. One moving pass confirmed by PassMonitor on recorded actor positions. The car ahead changed from 30 m ahead to 14 m behind, moving about 5 m/s alongside. No evidence of a chain of same-lane passes.
+- [ ] Both trips recorded arrival. City took 259.24 s over 3343 m. Supported parallel stop missed at 4.09 m, prompting a 1593 m detour. Final ordinary stop 2.37 m horizontally, neutral and stationary, local support diagnostic false. No unqualified support claim. Zero native control frames or observed health loss. A different traffic mix cannot establish that the new rear-quarter escape caused the improvement.
+- [ ] Neither was an unfamiliar acceptance trial. Preserve the city evidence with 137 reacquisitions.
+
+## Gameplay · 6f52dfd · Full Send Hoon with Handling 0.1.1
+
+- [x] Focused alpha.5 runs, 2/4 strict arrivals. Arcade east 31.66 s, peak 128.1 km/h, 18.9 s above 100. Arcade u01 60.17 s, peak 109.2, about 90° of heading change in 3 s from 42.6 through 23.2 to 43.2 km/h. Neutral handoff after marker loss.
+- [ ] Grip queue stalled between stopped cars with 648 m remaining. Arcade u02 stopped 7.9 m from the requested pin. No verified same-lane moving pass. No native actuation or recorded health loss in these four drives.
+- [ ] Keep the 190.18 km/h straight simulation result separate. These familiar diagnostic drives carry no unfamiliar-journey credit.
+
 ## 1.0.0-alpha.5 · private lab build
 
 - [x] Simulated 1.15 km straight at 54 ms per frame, Stock. Alpha.4 took 42.66 s and peaked at 117.25 km/h. Revised Full Send took 34.24 s and peaked at 190.18 km/h. The moving queue took 43.90 s and 41.04 s respectively, three passes and zero contacts in both.

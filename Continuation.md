@@ -2,7 +2,7 @@
 
 ## Public experimental alpha
 
-[Silverhand Autonomous Driver](https://www.nexusmods.com/cyberpunk2077/mods/42838) uses the alpha.7 driver. SHA-256 `0dad859c5528b982cfb2eea62989be906b579771a4bf0c89ae4e32569c7e176e`. The earlier private archive differs in documentation and licensing only. Keep the two separate. The graph remains user supplied. Keep future test packages private until independently validated. Preserve previous downloads and rollback packages.
+[Silverhand Autonomous Driver](https://www.nexusmods.com/cyberpunk2077/mods/42838) uses the alpha.7 driver. Nexus file 197906 matched the tagged ZIP after download. The six description links and the rendered emphasis were checked after correcting two broken tags. SHA-256 `0dad859c5528b982cfb2eea62989be906b579771a4bf0c89ae4e32569c7e176e`. The earlier private archive differs in documentation and licensing only. Keep the two separate. The graph remains user supplied. Keep future test packages private until independently validated. Preserve previous downloads and rollback packages.
 
 ## Community handoff
 

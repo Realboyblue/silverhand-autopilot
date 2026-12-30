@@ -10,6 +10,11 @@
 - [x] COMM-05 · Opened [offline summaries](https://github.com/Realboyblue/silverhand-autopilot/issues/1) for first contributions and [successive overtakes](https://github.com/Realboyblue/silverhand-autopilot/issues/2), [high-speed turns and drift](https://github.com/Realboyblue/silverhand-autopilot/issues/3), [routing](https://github.com/Realboyblue/silverhand-autopilot/issues/4) and [pursuit exits](https://github.com/Realboyblue/silverhand-autopilot/issues/5) for help. These remain open engineering tasks.
 - [ ] COMM-06 · During normal maintenance review reports and patches, compare alternatives, validate changes before merge and repeat release checks before publishing.
 
+## Full Send · alpha.7 · private diagnostics
+
+- [x] Two Hoon trips with experimental handling reached their pins. 753 m in 31.18 s with 135.87 km/h peak and 1.54 m horizontal miss. 535 m in 30.32 s with 116.32 km/h peak and 1.81 m horizontal miss. Native actuation remained off. No observed health loss. Stock was restored and temporary input removed.
+- [ ] The first peak is only 2.03 km/h above the earlier observed 133.84. No demonstrated sustained high-speed advantage. Ten reacquisitions on the first drive. Keep the 9/10 unfamiliar-route gate separate, and verify successive moving passes, controlled slides and real pursuit clearance.
+
 ## Full Send · alpha.6.2 · 1fc2055
 
 - [x] Isolated gameplay, Hoon with Handling 0.1.1 Grip, original 1747 m city pin. One first-approach arrival in 133.797 s, peak 111.25 km/h, 1748 m travelled, no reroute. 55 reacquisitions, longest recorded frame 228 ms. No pin change, native actuation or observed vehicle health loss. Same-deck support confirmed by resurvey at 3.837 m horizontal error. Stationary for 5.68 s after release.

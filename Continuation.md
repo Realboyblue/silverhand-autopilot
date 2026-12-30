@@ -8,7 +8,13 @@ COMM-01 through COMM-05 are tracked in [PunchCard](PunchCard.md#community-develo
 
 For COMM-06, check [issues](https://github.com/Realboyblue/silverhand-autopilot/issues) and [pull requests](https://github.com/Realboyblue/silverhand-autopilot/pulls) during routine maintenance. Prefer the approach with stronger evidence, regardless of authorship. Retain required notices and run the relevant disarmed tests from [CONTRIBUTING.md](CONTRIBUTING.md). Verify manual veto, physical arrival and rollback in an isolated installation before making player-facing claims.
 
-## Current private build · 1fc2055 · v1.0.0-alpha.6.2
+## Full Send · alpha.7 · private gameplay evaluation
+
+Source preview `ce8ae76`, driver `934ee4c`. No binary release. The private evaluation paired the Hoon with experimental high-gear assistance. Two diagnostics ended at rest after the map pin cleared. The older probe reports the new response as invalid. Production frames on the 753 m run reported profile 4 for 668 samples. The second run has partial frame capture and a complete trip log. Do not reuse either as stock or public Handling evidence. Keep the processing limits and takeover gate. Investigate in-gear acceleration and frame stalls before further power changes.
+
+COMM-04 · Verified all seven outgoing modular links on the [legacy listing](https://www.nexusmods.com/cyberpunk2077/mods/42418) including this source preview. No changes to legacy downloads or permissions.
+
+## Previous private build · 1fc2055 · v1.0.0-alpha.6.2
 
 - Use matched stage062.py, begin062, safe062 and disarm062. ZIP SHA-256 `13e9d559a77a327781938e608f0043989254348b943fc377f523daa3e96e3d73`. Keep the earlier independent packages. No public distribution.
 - Private evidence autopilot07 (east), 08 (queue), 09 (queue) and 10 (queue). See PunchCard for separate outcomes. Alpha.6.1 moved into a feasible in-lane position early as a lead masked a parallel destination. That build released before arrival with a 316/71/157 ms hitch cluster. Reproduced expiry in the disarmed codec with modeled wall intervals. Alpha.6.2 preserves neutral ownership on an adjacent live survey and current brake-only decision. Silence, takeover and motion limits unchanged. Run test_survey_lease, test_lease_lifecycle, test_clearance and test_paired_yield.

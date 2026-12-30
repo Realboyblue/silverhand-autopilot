@@ -47,7 +47,7 @@ def package(directory=ROOT/'dist'):
     output = directory/f'{PRODUCT}-{VERSION}.zip'
     files = {MOD+'/init.lua':render().encode()}
     base = f'{PRODUCT}/'
-    for filename in ('README.md', 'CHANGELOG.md', 'launch.py', 'host.example.toml'):
+    for filename in ('LICENSE', 'README.md', 'CHANGELOG.md', 'launch.py', 'host.example.toml'):
         files[base+filename] = (ROOT/filename).read_bytes()
     for folder, modules in HOST.items():
         for name in modules.split():

@@ -1,6 +1,6 @@
 # Silverhand Autopilot
 
-**1.0.0-alpha.7 · Linux / Proton source preview for Cyberpunk 2077**
+**1.0.0-alpha.7 · Experimental Linux / Proton alpha for Cyberpunk 2077**
 
 Choose a street destination or tour without a pin. SilverhandAutopilot handles steering, throttle, braking, passing and recovery on supported cars and motorcycles. The game side observes the vehicle and road. A Python host plans a route and sends time-limited virtual gamepad commands. No other Silverhand product is required.
 
@@ -8,7 +8,9 @@ Choose a street destination or tour without a pin. SilverhandAutopilot handles s
 
 ## Help build the driver
 
-**Source preview only.** There is no public Full Send download. You can build locally with `python3 -B build.py`. Live use needs a separate, compatible lane graph. [Contribute or extend the driver](CONTRIBUTING.md) without installing the game by working on synthetic tests.
+**[Experimental download on Nexus](https://www.nexusmods.com/cyberpunk2077/mods/42838)** · [Source and testing](https://github.com/Realboyblue/silverhand-autopilot)
+
+Supply a compatible lanes.json yourself. The [graph converter](https://github.com/Realboyblue/silverhand-autopilot/tree/main/tools/graph) requires already decoded records. You can build locally with `python3 -B build.py`. Live use needs a separate, compatible lane graph. [Contribute or extend the driver](CONTRIBUTING.md) without installing the game by working on synthetic tests.
 
 Forks, improvements and alternative implementations are welcome. The [MIT license](LICENSE) covers original code and documentation. Preserve its notice when redistributing. Game assets, local traffic records, generated maps and third-party software are outside that grant.
 
@@ -27,7 +29,7 @@ The original controller must stay disabled in an Autopilot test profile. The oth
 
 ## Install and launch
 
-1. Exit the game and any old driving host. Verify the ZIP using `sha256sum -c SilverhandAutopilot-1.0.0-alpha.7.zip.sha256` in the download directory. Extract to an empty staging folder. Keep an earlier working package and config separately.
+1. Exit the game and any old driving host. Compare the output of `sha256sum` on your ZIP with the digest on Nexus. Extract to an empty staging folder. Keep an earlier working package and config separately.
 2. Copy the staged `bin` tree to the test game root. The only installed game file should be `bin/x64/plugins/cyber_engine_tweaks/mods/SilverhandAutopilot/init.lua`. Keep the staged `SilverhandAutopilot` folder outside the game. It contains the Linux host.
 3. In the host folder, copy `host.example.toml` to `host.local.toml`. Set `game`, `lanes` and `work`. Paths are relative to the config file. Pick a fresh private work directory. The launcher creates it with mode 0700. Optional `settings` points to the test profile's UserSettings.json for the Q camera exception.
 4. Run `python3 -B launch.py check`. This reads the graph and checks the installation path. It leaves the input device alone.
@@ -59,4 +61,10 @@ To remove, hold Space, park, end the ride, stop the host with Ctrl+C and exit th
 
 Derived from Realboyblue's Project Silverhand / RoadPilot independent driver, revision `8aacabcabe78027e109af481a5d61d42a89ea0fc`. This split retains the directed planner, production vehicle policy and numerical simulator. It contains no other product's assets or runtime. Cyberpunk 2077 is a CD PROJEKT RED game. This is an unofficial project.
 
-From a source checkout run `python3 -B check.py`, then `python3 -B build.py` for the ZIP and SHA-256 in dist/. Use `python3 -B build.py --stage EMPTY_DIRECTORY` for just the game tree. The split has offline regression coverage. Earlier previews failed at parallel stops, beside a narrowing kerb and during a cluster of long frames. Live validation of this revision is pending. No citywide success rate, drift, escape or maximum-speed claim is established.
+From a source checkout run `python3 -B check.py`, then `python3 -B build.py` for the ZIP and SHA-256 in dist/. Use `python3 -B build.py --stage EMPTY_DIRECTORY` for just the game tree. The split has offline regression coverage. Earlier previews failed at parallel stops, beside a narrowing kerb and during a cluster of long frames. Two short Hoon diagnostics reached their pins with an experimental handling preset excluded from this download. No citywide success rate, drift, escape or maximum-speed claim is established.
+
+## Reporting a failure
+
+Submit the build, game and CET versions, graph variant, vehicle, profile, handling and other mods. Give start and pin landmarks, traffic, steps, expected and observed behavior, takeover and repeat count. For telemetry, type a short table of relative time, speed, gear, pedal and outcome. Remove names, IDs, paths and precise coordinates. Never upload raw logs, settings, credentials, saves, graphs or game files. The normal launcher does not record a trip history.
+
+Forks, alternative planners, pull requests and technical critiques are welcome. Original code is MIT licensed. Keep the license notice. Derived from Project Silverhand by Realboyblue and contributors. Unofficial mod.

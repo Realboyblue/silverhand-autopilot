@@ -1,5 +1,10 @@
 # Silverhand Autopilot acceptance ledger
 
+## Public alpha.7
+
+- [x] Published [Silverhand Autonomous Driver](https://www.nexusmods.com/cyberpunk2077/mods/42838) separately with the tested alpha.7 runtime, MIT license, setup limits, takeover and sanitized reporting instructions. 460 disarmed tests passed. All 26 runtime and example config entries matched the private evaluation.
+- [ ] Verify stock gameplay, successive moving passes, slip recovery, real wanted clearance and 9/10 unfamiliar first attempts on one freeze. The second private Hoon stop had no local support rows at handoff. Keep it outside acceptance.
+
 ## Community development
 
 - [x] COMM-01 · Audited both branches and eight tags through `934ee4c`. All 207 distinct files across 14 commits were text. Review of identities, file types, credentials, paths, licenses and data found no personal saves, private captures, binary packages or restricted game resources.

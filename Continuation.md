@@ -1,5 +1,9 @@
 # Engineering handoff
 
+## Public experimental alpha
+
+[Silverhand Autonomous Driver](https://www.nexusmods.com/cyberpunk2077/mods/42838) uses the alpha.7 driver. SHA-256 `0dad859c5528b982cfb2eea62989be906b579771a4bf0c89ae4e32569c7e176e`. The earlier private archive differs in documentation and licensing only. Keep the two separate. The graph remains user supplied. Keep future test packages private until independently validated. Preserve previous downloads and rollback packages.
+
 ## Community handoff
 
 The [source project](https://github.com/Realboyblue/silverhand-autopilot) welcomes forks and pull requests under [MIT](LICENSE). The original RoadPilot repository stays private. Existing private build notes refer to lab packages and gameplay, separate from source availability. Keep raw evidence, decoded records, user configuration and unfinished Full Send packages out of public releases.

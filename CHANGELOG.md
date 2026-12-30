@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0-alpha.7 · private evaluation
+## 1.0.0-alpha.7 · public experimental alpha
 
 - Move Full Send long-range traffic scans ahead at lower frame rates and spread terrain queries across lighter frames. Keep the observation expiry and manual override intact.
 - Allow a swept flank beside slow rolling traffic when distant actors cannot enter the local pass. Keep all tracks in collision checks.

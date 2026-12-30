@@ -361,6 +361,7 @@ class Sensor:
             if s.seq-v[1]>6:
                 return
             self.fast=v[2]<0
+            self.short_survey=len(v)==79 and getattr(self,"full_send_car",False)
             if self.fast:
                 if len(v) not in (79,109) or v[2]!=v[-1] or str(v[0])!=str(s.epoch) or s.seq<v[1]:
                     return
@@ -382,7 +383,16 @@ class Sensor:
             self.dist=0.
         if self.batch is None:
             return
-        for _ in range(min((7 if self.long else 5) if self.fast else (3 if getattr(self,"traffic_tick",s.seq%4==1) else 8) if self.long else 4 if self.extended else 3,self.left)):
+        tick=getattr(self,"traffic_tick",s.seq%4==1)
+        if self.fast:
+            count=7 if self.long else 5
+        elif self.long:
+            count=3 if tick else 8
+        elif self.short_survey:
+            count=2 if tick else 4
+        else:
+            count=4 if self.extended else 3
+        for _ in range(min(count,self.left)):
             tag,x,y,fx,fy=next(self.batch)
             q,f=complex(x,y),complex(fx,fy)
             dist=abs(q-p)
@@ -490,7 +500,7 @@ class Sensor:
         if self.scan and self.scan[0]>0 and getattr(self,'full_send_car',False):
             frames=s.seq-int(self.scan[0])
             if self.sprint and self.long:
-                tick=frames>=4 or (s.planar>=18 and frames>=3 and s.t-self.scan_time>=.135)
+                tick=frames>=4 or (s.planar>=18 and frames>=3 and s.t-self.scan_time>=.110)
             else:
                 tick=tick or frames>=4
             if s.planar<3:

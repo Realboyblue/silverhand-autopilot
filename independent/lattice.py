@@ -1141,8 +1141,8 @@ class Planner:
                 and abs(e-curve.goal)<.25 and not curve.rejoin
                 and abs(curve.offset(i)-curve.goal)<.08 and abs(curve.angle(i))<.01
                 and not self.resume_pass and not self.flank_side
-                and not self.c.transient and not self.c.world.tracks
-                and not self.c.crests and not s.air):
+                and not self.c.transient and not self.c.crests and not s.air
+                and all(self.remote_track(s,i,key,a) for key,a in self.c.world.tracks.items())):
             through=True
         open_run=extended and through and not self.waiting
         if open_run and self.threats:
@@ -1516,6 +1516,22 @@ class Planner:
                     o.room>=max(clear+2,50.,stopping(v,0,self.lag,self.brake,self.power))):
                 return o,key
 
+    def remote_track(self,s,i,key,a):
+        """Exclude only fresh, distant bystanders from tactical vetoes.
+        Never remove them from the timed collision sweep or visibility checks.
+        """
+        if (not self.full_send or key not in self.c.world.observed or
+                not 0<=s.t-a.stamp<=.15 or abs(a.turn_rate)>.08):
+            return False
+        r=self.c.road
+        v=a.velocity/r.f[i]
+        q=(a.pos-r.p[i])/r.f[i]+v*(s.t-a.stamp)
+        end=q+4.6*v
+        pad=a.error+2
+        return (min(q.real,end.real)>max(96.,s.planar*4.6+12)+pad or
+                max(q.real,end.real)<-18-pad or
+                (q.imag*end.imag>0 and min(abs(q.imag),abs(end.imag))>14+pad))
+
     def passing_line(self,s,i,e,feasible):
         """Take a swept flank before the lead forces braking.
 
@@ -1536,7 +1552,7 @@ class Planner:
         occupied=set()
         horizon=4.6 if self.full_send else 3.3
         for key,a in w.tracks.items():
-            if self.seated(s,key,a):
+            if self.seated(s,key,a) or self.remote_track(s,i,key,a):
                 continue
             if (a.pedestrian or a.police or key not in w.observed or
                     not 0<=s.t-a.stamp<=.15):
@@ -1567,7 +1583,7 @@ class Planner:
                     continue
             if (abs(a.height-s.z)>2 or abs(q.imag)+a.error>1.55 or
                     (a.heading/r.f[i]).real<.96 or abs(v.imag)>.8 or
-                    abs(a.turn_rate)>.12 or v.real<4 or q.real<14):
+                    abs(a.turn_rate)>.12 or v.real<(2 if self.full_send else 4) or q.real<14):
                 return
             if lead is None or q.real<lead[0]:
                 lead=q.real,v.real

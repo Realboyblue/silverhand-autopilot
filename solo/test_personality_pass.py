@@ -25,6 +25,18 @@ def approach(mode, speed, offset=0.):
 
 
 class PersonalityPass(unittest.TestCase):
+    def test_remote_bystander_and_slow_rolling_lead(self):
+        p,s=approach(37,14)
+        w=p.c.world
+        w.tracks['lead'].velocity=3
+        w.tracks['walker']=a=Actor(74+24j,0,1,.42,True,1.,.1)
+        w.observed.add('walker')
+        self.assertTrue(p.remote_track(s,50,'walker',a))
+        self.assertGreater(abs(p.plan(s,50,0.,0.,0.).curve.goal),2)
+        self.assertIn('walker',w.tracks)
+        a.velocity=-4j
+        self.assertFalse(p.remote_track(s,50,'walker',a))
+
     def test_full_send_passes_away_from_parallel_traffic(self):
         for side in (-1,1):
             for mode in (22,29,37):

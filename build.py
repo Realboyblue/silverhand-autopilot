@@ -2,7 +2,7 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.0.0-alpha.6.2'
+VERSION = '1.0.0-alpha.7'
 PRODUCT = 'SilverhandAutopilot'
 MOD = 'bin/x64/plugins/cyber_engine_tweaks/mods/' + PRODUCT
 DISPATCH = """local hooks={}

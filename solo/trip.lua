@@ -70,13 +70,13 @@ local function handlingProfile(id)
         return GetMod('SilverhandHandling').getResponse(id)
     end)
     if ok and type(r)=='table' and r.version==1 and r.vehicleId==id and
-        (r.profile=='grip' or r.profile=='arcade' or r.profile=='drift') then
+        (r.profile=='grip' or r.profile=='arcade' or r.profile=='drift' or r.profile=='rush') then
         return r.profile
     end
     return 'stock'
 end
 local handling='stock'
-local assistCode={grip=1,arcade=2,drift=3}
+local assistCode={grip=1,arcade=2,drift=3,rush=4}
 activeAssist=function(id)
     if not active or id~=tostring(vehicle) then return end
     handling=handlingProfile(id)

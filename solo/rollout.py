@@ -152,7 +152,7 @@ def impacts(car,prev,sensor,hits,rec,half,wide):
     return reason
 
 
-def run(case,mode='precision',limit=140,trace=None,*,restart=None,genes=None,advisor=None,sectors=None,hoon=False,intervals=None):
+def run(case,mode='precision',limit=140,trace=None,*,restart=None,genes=None,advisor=None,sectors=None,hoon=False,intervals=None,handling=None):
     first=case.start
     s=first
     profile=Profile.parse({'precision':'22','johnny':'29','full':'37'}[mode],
@@ -163,7 +163,9 @@ def run(case,mode='precision',limit=140,trace=None,*,restart=None,genes=None,adv
     sensor=Sensor(case.scene,bodies,case.fault)
     sensor.passing_survey=profile.cruise>22 and not profile.bike
     clock=Clock()
-    car=Vehicle(first,case.bike,case.seed,drift=True)
+    if handling is not None and case.bike:
+        raise ValueError('car response on motorcycle')
+    car=Vehicle(first,case.bike,case.seed,drift=True,handling=handling)
     rng=Random(case.seed+815)
     car.traction*=rng.uniform(.94,1.04)
     car.delay+=rng.uniform(-.009,.009)

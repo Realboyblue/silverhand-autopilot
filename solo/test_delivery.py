@@ -26,7 +26,7 @@ def highway(queue=()):
 class Delivery(TestCase):
     def test_sensor_clock(self):
         case=highway()
-        for full,speed,dt,spacing in ((True,22,.054,3),(True,22,.033,4),
+        for full,speed,dt,spacing in ((True,22,.054,3),(True,22,.038,3),(True,22,.033,4),
                                        (True,17,.054,4),(False,22,.054,4)):
             sensor=Sensor(case.scene,[])
             sensor.full_send_car=full
@@ -73,6 +73,11 @@ function GetMod(name)
     return {getResponse=function(id) return r end}
 end
 assert(activeAssist('41')==2 and activeAssist('40')==nil)
+r.profile='rush'
+assert(activeAssist('41')==4)
+r.profile='unknown'
+assert(activeAssist('41')==nil)
+r.profile='arcade'
 r.version=2
 assert(activeAssist('41')==nil)
 r.version,r.vehicleId=1,'40'
@@ -84,12 +89,12 @@ assert(activeAssist('41')==nil)
     def test_optional_field_and_echo(self):
         prefix='27 epoch car 1 .04 0 0 .42 20 0 0 1 0 0 100 1 0 2 1 0 1800 5 6 7 '
         with TemporaryDirectory() as d, patch.object(transport,'FRAME',Path(d)/'frame'):
-            for suffix,code in [('27',0),('1 27',1),('2 27',2),('3 27',3)]:
+            for suffix,code in [('27',0),('1 27',1),('2 27',2),('3 27',3),('4 27',4)]:
                 transport.FRAME.write_text(prefix+suffix)
                 frame=drive.state(transport.read_frame(live=True))
                 self.assertEqual(drive.identity(frame),('epoch','car',5,6,7))
                 self.assertEqual(frame.assist,code)
-            for invalid in ('2 26','4 27','nan 27','1 1 27'):
+            for invalid in ('2 26','5 27','nan 27','1 1 27'):
                 transport.FRAME.write_text(prefix+invalid)
                 with self.assertRaises(ValueError):
                     transport.read_frame(live=True)

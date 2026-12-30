@@ -55,7 +55,7 @@ class World:
         frames=int(a[0])-self.seq
         chain=(self.seq>=0 and 0<t-previous_stamp<=.21 and
                (frames==4 or (frames==3 and getattr(self,'full_send_car',False)
-                 and ((s.planar>=18 and t-previous_stamp>=.135) or
+                 and ((s.planar>=18 and t-previous_stamp>=.110) or
                       (s.planar<3 and t-previous_stamp>=.15)))))
         for side,value in zip((-1,1),gap):
             if side==1:

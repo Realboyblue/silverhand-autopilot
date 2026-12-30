@@ -1,6 +1,6 @@
 # Silverhand Autopilot
 
-**1.0.0-alpha.6.2 · private Linux / Proton preview for Cyberpunk 2077**
+**1.0.0-alpha.7 · private Linux / Proton preview for Cyberpunk 2077**
 
 Choose a street destination or tour without a pin. SilverhandAutopilot handles steering, throttle, braking, passing and recovery on supported cars and motorcycles. The game side observes the vehicle and road. A Python host plans a route and sends time-limited virtual gamepad commands. No other Silverhand product is required.
 
@@ -15,7 +15,7 @@ Choose a street destination or tour without a pin. SilverhandAutopilot handles s
 
 ## Install and launch
 
-1. Exit the game and any old driving host. Verify the ZIP using `sha256sum -c SilverhandAutopilot-1.0.0-alpha.6.2.zip.sha256` in the download directory. Extract to an empty staging folder. Keep an earlier working package and config separately.
+1. Exit the game and any old driving host. Verify the ZIP using `sha256sum -c SilverhandAutopilot-1.0.0-alpha.7.zip.sha256` in the download directory. Extract to an empty staging folder. Keep an earlier working package and config separately.
 2. Copy the staged `bin` tree to the test game root. The only installed game file should be `bin/x64/plugins/cyber_engine_tweaks/mods/SilverhandAutopilot/init.lua`. Keep the staged `SilverhandAutopilot` folder outside the game. It contains the Linux host.
 3. In the host folder, copy `host.example.toml` to `host.local.toml`. Set `game`, `lanes` and `work`. Paths are relative to the config file. Pick a fresh private work directory. The launcher creates it with mode 0700. Optional `settings` points to the test profile's UserSettings.json for the Q camera exception.
 4. Run `python3 -B launch.py check`. This reads the graph and checks the installation path. It leaves the input device alone.

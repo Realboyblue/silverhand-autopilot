@@ -100,7 +100,7 @@ def powered_response(s,previous):
     # Handling varies by load, throttle and frame timing. In a powered
     # approach, account for measured continuing thrust over the pad lag.
     # Never shorten stopping room based on a preset name.
-    if (previous is None or getattr(s,'assist',0) not in (1,2,3)
+    if (previous is None or getattr(s,'assist',0) not in (1,2,3,4)
             or previous.assist!=s.assist or s.seq!=previous.seq+1
             or s.gear!=previous.gear or s.gear<1 or s.speed<4
             or min(s.gas,previous.gas)<.6 or s.brake or previous.brake

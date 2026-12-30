@@ -152,7 +152,7 @@ local function sections(p,car,trafficTick)
     local extended=#b.a>84
     -- Move deck work off the dense traffic scan. At most two
     -- scan frames per five ticks, so 29 rows still finish in five.
-    for _=1,(b.fast and (#b.a==109 and 7 or 5) or #b.a>104 and (trafficTick and 3 or 8) or extended and 4 or 3) do
+    for _=1,(b.fast and (#b.a==109 and 7 or 5) or #b.a>104 and (trafficTick and 3 or 8) or extended and 4 or mountedSurvey and #b.a==79 and (trafficTick and 2 or 4) or 3) do
         local a,j=b.a,b.j
         local st,x,y,fx,fy=a[j],a[j+1],a[j+2],a[j+3],a[j+4]
         local dist=math.sqrt((x-p.x)^2+(y-p.y)^2)
@@ -643,7 +643,7 @@ local function update(dt)
         local frames=seq-scanSeq
         -- Stay on the last scan's phase during braking. Returning to
         -- seq%4 here can inadvertently skip an entire scheduled scan.
-        trafficTick=frames>=4 or (rapid and frames>=3 and clock-scanTime>=.135)
+        trafficTick=frames>=4 or (rapid and frames>=3 and clock-scanTime>=.110)
     elseif mountedSurvey and scanSeq and seq-scanSeq>=4 then
         -- Back on the short survey, bridge to its regular cadence.
         trafficTick=true

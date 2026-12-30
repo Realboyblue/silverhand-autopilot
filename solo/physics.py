@@ -28,6 +28,11 @@ class Handling:
 
 # Acceleration by gear in m/s² before drag. High gear extrapolated.
 HOON=Handling((0.,11.7,9.,6.5,4.5,3.6),.248,11.,10.8,1.32)
+# Retain the five-speed reference for historical regressions. Independent
+# 1800 kg human runs put fifth gear near 1.0 m/s² net and sixth near .7.
+# Above the recorded band use diminishing drive, not unlimited pull.
+HOON_SIX=Handling((0.,11.0,8.,5.7,3.9,2.36,2.01),.248,11.,10.8,1.32,
+                  (14.6,20.3,26.1,31.4,35.1),(11.7,18.3,24.3,29.1,33.5))
 # D2 is a passive motorcycle trace. Torque interruptions under sustained
 # drive suggest shift speeds. They do not identify actual internal gears.
 BIKE=Handling((0.,13.4,7.9,6.,4.2,2.9),.285,10.,12.8,1.5,
@@ -97,7 +102,7 @@ class Vehicle:
         if rolling:
             gear=1
         if gear<=0 and (u>.1 or (gas>0 and u>=0)):
-            if self.bike:
+            if self.bike or len(self.model.drive)>6:
                 gear=1+sum(v>x for x in self.model.up)
             else:
                 gear=1+int(v>14.3)+int(v>20.3)+int(v>26.8)
@@ -105,8 +110,9 @@ class Vehicle:
             gear=0
         self.shift=max(0.,self.shift-dt)
         if gear>0:
-            gear=min(5,gear)
-            if gear<5 and v>self.model.up[gear-1]:
+            top=len(self.model.drive)-1
+            gear=min(top,gear)
+            if gear<top and v>self.model.up[gear-1]:
                 gear+=1
                 self.downshift=False
                 self.shift=.28 if self.bike else (.31 if gear==2 else .245)
@@ -176,6 +182,9 @@ class Vehicle:
             acc=(0. if self.shift else drive)-drag-fade*min(8.8,12*self.pressure)
         else:
             drive=self.model.drive[gear]
+            if self.model==HOON_SIX and gear==6:
+                # No observations beyond 38 m/s. Keep that tail explicit.
+                drive-=min(.69,.13*max(0.,v-38))
             acc=(0. if self.shift else drive*self.power)-drag-min(7.6+.12*v,24*self.pressure)
         if hand<=.5:
             acc-=9.8*s.fz

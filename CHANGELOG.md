@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.7 · private evaluation
+
+- Move Full Send long-range traffic scans ahead at lower frame rates and spread terrain queries across lighter frames. Keep the observation expiry and manual override intact.
+- Allow a swept flank beside slow rolling traffic when distant actors cannot enter the local pass. Keep all tracks in collision checks.
+- Recognize the optional experimental handling response. Retain stock operation.
+
 ## 1.0.0-alpha.6.2 · private lab build
 
 - A current brake-only decision immediately after a valid moving recovery survey can confirm the continuing trip. Controls stay neutral through the interruption. The 85 ms neutral deadline and 600 ms silence limit remain in force.

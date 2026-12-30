@@ -1,10 +1,22 @@
 # Silverhand Autopilot
 
-**1.0.0-alpha.7 · private Linux / Proton preview for Cyberpunk 2077**
+**1.0.0-alpha.7 · Linux / Proton source preview for Cyberpunk 2077**
 
 Choose a street destination or tour without a pin. SilverhandAutopilot handles steering, throttle, braking, passing and recovery on supported cars and motorcycles. The game side observes the vehicle and road. A Python host plans a route and sends time-limited virtual gamepad commands. No other Silverhand product is required.
 
 **Stay ready to hold Space and take control.** A focus change, manual key, stalled observer or controller failure can release the vehicle in motion or on a slope. Heavy traffic, stacked roads, low grip and ambiguous pins can strand the planner. Full Send can use opposing lanes and shoulders, and may accept light side contact. Keep a backup and use an isolated test profile.
+
+## Help build the driver
+
+**Source preview only.** There is no public Full Send download. You can build locally with `python3 -B build.py`. Live use needs a separate, compatible lane graph. [Contribute or extend the driver](CONTRIBUTING.md) without installing the game by working on synthetic tests.
+
+Forks, improvements and alternative implementations are welcome. The [MIT license](LICENSE) covers original code and documentation. Preserve its notice when redistributing. Game assets, local traffic records, generated maps and third-party software are outside that grant.
+
+[Browse open work](https://github.com/Realboyblue/silverhand-autopilot/issues) on overtaking, high-speed control, slides, police escape, route planning and telemetry.
+
+**Related Nexus mods** · [Johnny Takes the Wheel](https://www.nexusmods.com/cyberpunk2077/mods/42418) · [Who's Driving?](https://www.nexusmods.com/cyberpunk2077/mods/42823) · [Johnny Personality](https://www.nexusmods.com/cyberpunk2077/mods/42825) · [Performance Handling](https://www.nexusmods.com/cyberpunk2077/mods/42826)
+
+The original controller must stay disabled in an Autopilot test profile. The other three mods are optional.
 
 ## Requirements
 

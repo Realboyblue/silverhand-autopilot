@@ -1,5 +1,15 @@
 # Silverhand Autopilot acceptance ledger
 
+## Community development
+
+- [x] COMM-01 · Audited both branches and eight tags through `934ee4c`. All 207 distinct files across 14 commits were text. Review of identities, file types, credentials, paths, licenses and data found no personal saves, private captures, binary packages or restricted game resources.
+- [ ] COMM-01 · Verify unauthenticated access to [this standalone repository](https://github.com/Realboyblue/silverhand-autopilot) after the visibility change. Keep the original RoadPilot repository private.
+- [x] COMM-02 · Original code and documentation carry [MIT](LICENSE). [Converter provenance](tools/graph/README.md) preserves the external format references.
+- [x] COMM-03 · [Contribution guide](CONTRIBUTING.md) covers pull requests, tests, packaging, installation and CET integration. The tracker accepted five labeled issues.
+- [x] COMM-04 · [README](README.md#help-build-the-driver) links all four related Nexus pages. Autopilot remains source-only. No Full Send binary was uploaded.
+- [x] COMM-05 · Opened [offline summaries](https://github.com/Realboyblue/silverhand-autopilot/issues/1) for first contributions and [successive overtakes](https://github.com/Realboyblue/silverhand-autopilot/issues/2), [high-speed turns and drift](https://github.com/Realboyblue/silverhand-autopilot/issues/3), [routing](https://github.com/Realboyblue/silverhand-autopilot/issues/4) and [pursuit exits](https://github.com/Realboyblue/silverhand-autopilot/issues/5) for help. These remain open engineering tasks.
+- [ ] COMM-06 · During normal maintenance review reports and patches, compare alternatives, validate changes before merge and repeat release checks before publishing.
+
 ## Full Send · alpha.6.2 · 1fc2055
 
 - [x] Isolated gameplay, Hoon with Handling 0.1.1 Grip, original 1747 m city pin. One first-approach arrival in 133.797 s, peak 111.25 km/h, 1748 m travelled, no reroute. 55 reacquisitions, longest recorded frame 228 ms. No pin change, native actuation or observed vehicle health loss. Same-deck support confirmed by resurvey at 3.837 m horizontal error. Stationary for 5.68 s after release.

@@ -1,5 +1,13 @@
 # Engineering handoff
 
+## Community handoff
+
+The [source project](https://github.com/Realboyblue/silverhand-autopilot) welcomes forks and pull requests under [MIT](LICENSE). The original RoadPilot repository stays private. Existing private build notes refer to lab packages and gameplay, separate from source availability. Keep raw evidence, decoded records, user configuration and unfinished Full Send packages out of public releases.
+
+COMM-01 through COMM-05 are tracked in [PunchCard](PunchCard.md#community-development). Review any new refs and content before exposing them. The initial audit covered two branches, eight tags, full commit and tag metadata and every reachable file version through `934ee4c`. The reviewed matches were Git identifiers and checksums, generic paths, runtime token construction and citations.
+
+For COMM-06, check [issues](https://github.com/Realboyblue/silverhand-autopilot/issues) and [pull requests](https://github.com/Realboyblue/silverhand-autopilot/pulls) during routine maintenance. Prefer the approach with stronger evidence, regardless of authorship. Retain required notices and run the relevant disarmed tests from [CONTRIBUTING.md](CONTRIBUTING.md). Verify manual veto, physical arrival and rollback in an isolated installation before making player-facing claims.
+
 ## Current private build · 1fc2055 · v1.0.0-alpha.6.2
 
 - Use matched stage062.py, begin062, safe062 and disarm062. ZIP SHA-256 `13e9d559a77a327781938e608f0043989254348b943fc377f523daa3e96e3d73`. Keep the earlier independent packages. No public distribution.

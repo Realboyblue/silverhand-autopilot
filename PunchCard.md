@@ -3,7 +3,7 @@
 ## Community development
 
 - [x] COMM-01 · Audited both branches and eight tags through `934ee4c`. All 207 distinct files across 14 commits were text. Review of identities, file types, credentials, paths, licenses and data found no personal saves, private captures, binary packages or restricted game resources.
-- [ ] COMM-01 · Verify unauthenticated access to [this standalone repository](https://github.com/Realboyblue/silverhand-autopilot) after the visibility change. Keep the original RoadPilot repository private.
+- [x] COMM-01 · Anonymous GitHub API requests returned HTTP 200 for the [public standalone repository](https://github.com/Realboyblue/silverhand-autopilot), main at [ce8ae76](https://github.com/Realboyblue/silverhand-autopilot/commit/ce8ae76fe6a4e4603c087a5f5ca653788afd84fa) and the empty releases list. Both issues and pull requests were enabled. The original RoadPilot repository stays private.
 - [x] COMM-02 · Original code and documentation carry [MIT](LICENSE). [Converter provenance](tools/graph/README.md) preserves the external format references.
 - [x] COMM-03 · [Contribution guide](CONTRIBUTING.md) covers pull requests, tests, packaging, installation and CET integration. The tracker accepted five labeled issues.
 - [x] COMM-04 · [README](README.md#help-build-the-driver) links all four related Nexus pages. Autopilot remains source-only. No Full Send binary was uploaded.

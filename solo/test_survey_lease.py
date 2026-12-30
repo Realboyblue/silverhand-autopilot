@@ -133,3 +133,34 @@ class ColdTrip(TestCase):
                 rig=Rig().run(*steps,tick(160,3,'1'),tick(214,4,'1',dt=.12,cmd=cmd),
                               tick(240,5,'1'),tick(265,6,'1'))
                 self.assertEqual(rig.output,[(20,GAS),(110,ZERO),(265,GAS)])
+
+    def test_long_short_long_hitches_confirm_ownership_but_not_motion(self):
+        # A game frame can be much shorter than its wall interval. Model
+        # two long frames around one live 71 ms rebuild, then clear scans.
+        timing=[(320,316,19.),(400,71,19.),(582,157,19.)]
+        packets=self.packets(timing)
+        self.assertEqual(len(packets),3)
+        self.assertEqual([p.endswith(b'survey') for p in packets],[True,False,True])
+        events=[tick(20,2),tick(110,2,age=90,cmd=None)]
+        for seq,((ms,dt,v),packet) in enumerate(zip(timing,packets,strict=True),3):
+            events.append((*tick(ms+20,seq,dt=dt/1000,v=v)[:-1],packet))
+        # Long frame discards the short decision. Two more must follow.
+        rig=Rig().run(*events,tick(646,6,'1'),tick(694,7,'1'))
+        self.assertEqual(rig.output,[(20,GAS),(110,ZERO),(694,GAS)])
+        for step in (3,4,5):
+            rig=Rig()
+            with self.assertRaises(ValueError):
+                rig.run(*events[:step],tick(events[step-1][0]+10,step+1,'1',manual='request'))
+            self.assertEqual(rig.output,[(20,GAS),(110,ZERO)])
+
+    def test_invalid_middle_frame_cannot_renew_the_survey(self):
+        for kwargs in (dict(air=1),dict(v=2),dict(delay=30),dict(command_seq=4,seq=5),
+                       dict(cmd=GAS),dict(cmd=ZERO),dict(seq=5)):
+            rig=Rig()
+            args=dict(seq=4,v=19,dt=.071,cmd=(0,0,.72,0))
+            args.update(kwargs)
+            with self.subTest(args=args),self.assertRaisesRegex(ValueError,'expired'):
+                rig.run(tick(20,2),tick(110,2,age=90,cmd=None),
+                        tick(340,3,'1 survey',cmd=ZERO,v=19,dt=.316),
+                        tick(420,suffix='1',**args),tick(625,6,'1'))
+            self.assertEqual(rig.output,[(20,GAS),(110,ZERO)])

@@ -237,13 +237,22 @@ def session(conn, pad, host, game, terminal, window, *, trip=False):
                 confirmed=now
             survey_seq=seq
             continue
-        survey_seq=None
+        # A short frame can interrupt a run of long recovery surveys.
+        # A live, brake-only first decision after a matched survey proves
+        # the owner is still present. It never emits a brake, replaces
+        # either motion check or moves the absolute no-output deadline.
+        previous_survey,survey_seq=survey_seq,None
         if draining:
             if (seq!=seen or now-float(msg.split()[1])>.025 or
                     trip and float(a[4])>=NEUTRAL_AFTER):
                 fresh=None
                 continue
             if fresh is None or now-fresh>=NEUTRAL_AFTER:
+                if (trip and not probe and stopping is None and previous_survey==seq-1
+                        and controls[2]>0 and not any((controls[0],controls[1],controls[3]))
+                        and not float(a[19]) and math.hypot(*map(float,a[8:10]))>4
+                        and any(map(float,a[21:24]))):
+                    confirmed=now
                 fresh=now
                 continue
             draining,fresh=False,None

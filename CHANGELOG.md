@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.6.2 · private lab build
+
+- A current brake-only decision immediately after a valid moving recovery survey can confirm the continuing trip. Controls stay neutral through the interruption. The 85 ms neutral deadline and 600 ms silence limit remain in force.
+
 ## 1.0.0-alpha.6.1 · private lab build
 
 - Full Send can start aligning within its lane while following moving traffic toward a parallel stop. Retain the original destination, lane envelope, stopping room checks and parking proof.

@@ -1,6 +1,6 @@
 # Silverhand Autopilot
 
-[Watch one stock Hoon trip with a test-only controller startup](https://github.com/Realboyblue/silverhand-autopilot/releases/download/v1.0.0-alpha.7/Silverhand-Autonomous-Driver-1.0.0-alpha.7-Hoon.mp4) · [Tagged build and checksums](https://github.com/Realboyblue/silverhand-autopilot/releases/tag/v1.0.0-alpha.7)
+[Watch one stock Hoon trip with a test-only controller startup](https://youtu.be/LYhmgNIojNY) · [Screenshots on Nexus](https://www.nexusmods.com/cyberpunk2077/mods/42838?tab=images) · [Tagged build and checksums](https://github.com/Realboyblue/silverhand-autopilot/releases/tag/v1.0.0-alpha.7)
 
 **1.0.0-alpha.7 · Experimental Linux / Proton alpha for Cyberpunk 2077**
 

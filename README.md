@@ -68,3 +68,24 @@ From a source checkout run `python3 -B check.py`, then `python3 -B build.py` for
 Submit the build, game and CET versions, graph variant, vehicle, profile, handling and other mods. Give start and pin landmarks, traffic, steps, expected and observed behavior, takeover and repeat count. For telemetry, type a short table of relative time, speed, gear, pedal and outcome. Remove names, IDs, paths and precise coordinates. Never upload raw logs, settings, credentials, saves, graphs or game files. The normal launcher does not record a trip history.
 
 Forks, alternative planners, pull requests and technical critiques are welcome. Original code is MIT licensed. Keep the license notice. Derived from Project Silverhand by Realboyblue and contributors. Unofficial mod.
+
+## Choosing Silverhand mods
+
+Install only the features you want. Keep one driving controller and one handling system active. Each standalone project lists its own framework requirements.
+
+| Project | Purpose | Compatibility |
+| --- | --- | --- |
+| [Who's Driving?](https://www.nexusmods.com/cyberpunk2077/mods/42823) | Driver appearance and seating | Optional. Use one camera and seat replacement. |
+| [Johnny Personality](https://www.nexusmods.com/cyberpunk2077/mods/42825) | Trip dialogue | Optional. Works with native AutoDrive. |
+| [Performance Handling](https://www.nexusmods.com/cyberpunk2077/mods/42826) | Assists native handling | Choose this or Vehicle Dynamics. |
+| Silverhand Vehicle Dynamics | Experimental Jolt-based driving forces | In development. Keep Performance Handling and other vehicle force writers disabled. |
+| [Autonomous Driver](https://www.nexusmods.com/cyberpunk2077/mods/42838) | Experimental Linux/Proton route planning and control | Start with stock handling. Performance Handling is optional. Pairing with Vehicle Dynamics is still under test. |
+| Night City Proving Grounds | Standalone driving and test course | In development for stock driving. No Silverhand controller required. |
+| [Original Johnny Takes the Wheel](https://www.nexusmods.com/cyberpunk2077/mods/42418) | Legacy combined release | Keep it in a separate profile. |
+| Night City Traffic Intelligence | Ambient traffic research | Deferred. No dependency. |
+
+### Upgrading from the legacy release
+
+Park, exit the game and stop the old host. Back up the current profile. Follow the removal guide for the exact legacy version before installing individual components. Keep the original archive for rollback. Avoid deleting shared framework folders.
+
+When reporting a compatibility problem, include game and mod versions, vehicle, input device, enabled components and the steps that reproduce it. Keep saves and personal paths out of public reports.

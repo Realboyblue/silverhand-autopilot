@@ -1,5 +1,7 @@
 # Silverhand Autopilot
 
+[Watch one stock Hoon trip with a test-only controller startup](https://github.com/Realboyblue/silverhand-autopilot/releases/download/v1.0.0-alpha.7/Silverhand-Autonomous-Driver-1.0.0-alpha.7-Hoon.mp4) · [Tagged build and checksums](https://github.com/Realboyblue/silverhand-autopilot/releases/tag/v1.0.0-alpha.7)
+
 **1.0.0-alpha.7 · Experimental Linux / Proton alpha for Cyberpunk 2077**
 
 Choose a street destination or tour without a pin. SilverhandAutopilot handles steering, throttle, braking, passing and recovery on supported cars and motorcycles. The game side observes the vehicle and road. A Python host plans a route and sends time-limited virtual gamepad commands. No other Silverhand product is required.

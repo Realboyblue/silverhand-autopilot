@@ -504,6 +504,69 @@ def launch_merge(net,s,speed,result):
                 return other,spec
 
 
+def delayed_merge(net,s,speed,result):
+    """Take the inside connector and return to the requested lane downstream.
+
+    Only reconsider a penalized outside right-angle turn at a stopped
+    departure. Both links and the later shift must already be in the
+    directed graph. This creates a reference, never clearance to move.
+    """
+    road,plan=result
+    if (speed!=37 or s.planar>=.14 or plan['access'] or plan['stop_bound'] is not None
+            or plan['kerb_bound'] is not None or not net.shifts):
+        return result
+    parts=plan['parts']
+    for j in range(1,len(parts)-2):
+        src,_,end=parts[j-1]
+        turn,entry,exit=parts[j]
+        lane,begin,finish=parts[j+1]
+        arm=net.lanes[turn]
+        outer=net.lanes[lane]
+        if ((arm.flags & (32|512))!=(32|512) or begin>.01 or entry>.01
+                or abs(exit-arm.length)>.01
+                or outer.flags&(32|128|512) or outer.group in (None,0,65535)
+                or finish<130 or outer.width<4):
+            continue
+        angle=phase(arm.at(exit)[2]/arm.at(0)[2])
+        if not 1.23<abs(angle)<1.88:
+            continue
+        for at,other,start in net.next[src]:
+            link=net.lanes[other]
+            if (at!=end or start>.01 or not (link.flags&32) or link.flags&(128|512)
+                    or link.width<4 or not .72*exit<link.length<exit):
+                continue
+            for last,inner,first in net.next[other]:
+                sibling=net.lanes[inner]
+                if (abs(last-link.length)>.01 or first>.01 or inner==lane or sibling.group!=outer.group
+                        or sibling.width<4 or sibling.flags&(32|128|512)):
+                    continue
+                p,z,f=outer.at(0)
+                q,h,g=sibling.at(0)
+                delta=(q-p)/f
+                if (abs(h-z)>.35 or abs(phase(g/f))>.13 or abs(delta.real)>1.5
+                        or not 3.5<abs(delta.imag)<5.6 or angle*delta.imag<=0):
+                    continue
+                for a,target,b in net.next[inner]:
+                    if (target!=lane or a<38 or b>finish-25 or
+                            (inner,a,lane,b) not in net.shifts or
+                            abs(net.shifts[inner,a,lane,b][-1][0]-net.shifts[inner,a,lane,b][0][0])<45):
+                        continue
+                    path=parts[:j]+[(other,start,last),(inner,first,a),(lane,b,finish)]+parts[j+2:]
+                    starts=net.matches(complex(s.x,s.y),s.z-.42,4,1.25,complex(s.fx,s.fy))
+                    origin=next((m for m in starts if m.lane==parts[0][0]),None)
+                    if origin is None:
+                        return result
+                    eta=price(net,path,speed)-price(net,parts,speed)
+                    option=(plan['rank']+eta,plan['miss'],plan['cost'],path,origin,None)
+                    alt=next(_references(net,s,speed,complex(s.gx,s.gy),False,[option]),None)
+                    if (alt and alt[1]['parts'][-1]==parts[-1] and
+                            alt[1]['kerb_bound'] is None and alt[0].end<=road.end+3 and
+                            rolling_time(alt[0])<=rolling_time(road)+1.5):
+                        return alt
+                    return result
+    return result
+
+
 def select(net,s,speed,avoid=(),bike=False):
     from alternates import tight_routes
     # Search local trips first. Expand only if the first connected
@@ -517,6 +580,11 @@ def select(net,s,speed,avoid=(),bike=False):
                 shortcut=None if bike else launch_merge(net,s,speed,result)
                 if shortcut is not None:
                     return shortcut
+                if speed==37 and not bike and s.planar<.14:
+                    from alternates import connected_exit
+                    joined=connected_exit(net,s,result)
+                    if joined is not None:
+                        return joined
                 for short in tight_routes(net,s,speed,avoid):
                     if short[0].end+650<result[0].end:
                         return short
@@ -526,7 +594,8 @@ def select(net,s,speed,avoid=(),bike=False):
                         return alt
             if not (avoid or bike or s.planar>=.14):
                 result=separate_turns(net,s,speed,budget,result)
-                return avoid_descent(net,s,speed,budget,result)
+                result=avoid_descent(net,s,speed,budget,result)
+                return delayed_merge(net,s,speed,result)
             return result
     for result in tight_routes(net,s,speed,avoid):
         return result

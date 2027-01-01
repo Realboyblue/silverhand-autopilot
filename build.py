@@ -2,7 +2,7 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.0.0-alpha.7'
+VERSION = '1.0.0-alpha.8'
 PRODUCT = 'SilverhandAutopilot'
 MOD = 'bin/x64/plugins/cyber_engine_tweaks/mods/' + PRODUCT
 DISPATCH = """local hooks={}
@@ -35,8 +35,8 @@ def stage(destination):
 
 
 HOST = {
-    'independent': 'transport drive pad terminal_brake slide pilot lattice network terminal corridor sweep traffic surface path',
-    'solo': 'engine alternates departure routes style pursuit intent reversal scene',
+    'independent': 'transport drive pad terminal_brake slide powerslide manoeuvres pilot lattice network terminal corridor sweep traffic surface path',
+    'solo': 'engine alternates departure routes style pursuit intent reversal scene performance course',
 }
 
 
@@ -47,7 +47,7 @@ def package(directory=ROOT/'dist'):
     output = directory/f'{PRODUCT}-{VERSION}.zip'
     files = {MOD+'/init.lua':render().encode()}
     base = f'{PRODUCT}/'
-    for filename in ('LICENSE', 'README.md', 'CHANGELOG.md', 'launch.py', 'host.example.toml'):
+    for filename in ('LICENSE', 'README.md', 'CHANGELOG.md', 'launch.py', 'standby.py', 'host.example.toml'):
         files[base+filename] = (ROOT/filename).read_bytes()
     for folder, modules in HOST.items():
         for name in modules.split():

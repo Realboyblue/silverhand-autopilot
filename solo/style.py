@@ -56,11 +56,11 @@ class Profile:
 
     def apply(self, driver):
         driver.profile=self
-        if self.hoon and self.cruise in (29,37) and self.slide and self.cinematic and not self.bike:
+        if (self.cruise==37 or self.hoon and self.cruise==29) and self.slide and self.cinematic and not self.bike:
             from slide import Slide
             driver.slide=Slide()
         planner=driver.planner
-        planner.slide_controller=getattr(driver,'slide',None)
+        planner.slide_controller=getattr(driver,'slide',None) if self.hoon else None
         planner.full_send=self.cruise==37
         # No fixed cruise target on an open Full Send straight. Actual
         # support, stopping room and curvature still bound every option.

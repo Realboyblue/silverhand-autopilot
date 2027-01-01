@@ -527,9 +527,13 @@ class Sensor:
         if long and getattr(self,'full_send_car',False) and self.arc_line:
             epoch,token,stamp,line=self.arc_line
             if self.sprint[1:]==(epoch,token) and 0<=s.t-stamp<=.4:
+                near=None
                 for _,point,axis,z,*_ in line:
-                    if 100<=((point-p)*f.conjugate()).real<=150 and z>-900:
-                        d=axis*f.conjugate()
+                    along=((point-p)*f.conjugate()).real
+                    if 0<=along<=14 and z>-900 and near is None:
+                        near=point
+                    if 100<=along<=150 and z>-900:
+                        d=(axis if near is None else point-near)*f.conjugate()
                         if d.real>.98 and abs(d.imag)<=.025*d.real:
                             aim=d.imag/d.real
                         break

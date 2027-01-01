@@ -1,9 +1,39 @@
 -- SilverhandAutopilot read-only game observer. No vehicle, input, time, AI or transform writes.
 local paths,epoch,seq,clock,blocked=nil,0,0,0,false
 local function write(name,data)
+    if name=='frame' and data:match('^%d') then
+        -- Revoke creates the file. Publish one fixed-width line without
+        -- truncating the live snapshot. The host still verifies both
+        -- sequence numbers and measures age from the write itself.
+        assert(#data<=766)
+        local payload=data..string.rep(' ',766-#data)..'\n'
+        local f=assert(io.open(name,'r+'))
+        assert(f:write(payload))
+        assert(f:close())
+        return
+    end
     local f=assert(io.open(name,'w'))
     f:write(data,'\n')
     f:close()
+end
+-- Opt in at launch. The game clock is a separate domain from the
+-- host clock. Join on seq, never use these measurements as authority.
+local timing,marks,buffer,roadRays=false,{},{},0
+local function mark()
+    if timing then marks[#marks+1]=os.clock() end
+end
+local function flushTimes()
+    if #buffer>0 then
+        local f=assert(io.open('timing.log','a'))
+        f:write(table.concat(buffer,'\n'),'\n')
+        f:close()
+        buffer={}
+    end
+end
+local function timed(dt)
+    if timing then mark() end
+    buffer[#buffer+1]=table.concat({seq,dt,table.concat(marks,' '),roadRays},' ')
+    if #buffer>=32 then flushTimes() end
 end
 local survey,lastRequest
 local function revoke()
@@ -86,6 +116,11 @@ end
 listen('onInit',function()
     -- A CET reload may leave a host process running. Advance the epoch
     -- beyond the last persisted observation before accepting any tap.
+    local flag=io.open('measure','r')
+    if flag then
+        timing=os and type(os.clock)=='function'
+        flag:close()
+    end
     local previousFrame=io.open('frame','r')
     if previousFrame then
         local line=previousFrame:read(200) or ''
@@ -102,7 +137,7 @@ listen('onInit',function()
 end)
 listen('onOverlayOpen',function() blocked=true; revoke() end)
 listen('onOverlayClose',function() blocked=false end)
-listen('onShutdown',revoke)
+listen('onShutdown',function() revoke();pcall(flushTimes) end)
 
 -- Read-only, bounded, staggered road cross sections. A request expires
 -- even if the client dies without clearing it. Never mix observer epochs.
@@ -110,6 +145,24 @@ local batch,previous,centreline
 local sprint
 local passingSurvey=false
 local mountedSurvey=false
+-- A thin post between the 1.6 m longitudinal strips can intersect
+-- the outside front corner. Cut both bounding cells of a transverse
+-- hit using the same unsupported sentinel as the bumper test.
+local function crossCheck(sq,static,row,x,y,fx,fy)
+    local z=row[11]
+    if z < -990 then return end
+    for _,height in ipairs({.64,1.16}) do
+        local hit,r=sq:SyncRaycastByCollisionGroup(
+            Vector4.new(x+4.8*fy,y-4.8*fx,z+height,1),
+            Vector4.new(x-4.8*fy,y+4.8*fx,z+height,1),static,false,false)
+        if hit then
+            local q=r.position
+            local k=math.max(-3,math.min(2,math.floor(((q.y-y)*fx-(q.x-x)*fy)/1.6)))
+            row[11+2*k],row[13+2*k]=-997,-997
+        end
+    end
+end
+
 local function sections(p,car,trafficTick)
     if batch and (batch.epoch~=epoch or seq-batch.seq>12) then batch=nil end
     -- A reset must not sit behind the rest of an invalidated
@@ -165,16 +218,26 @@ local function sections(p,car,trafficTick)
             local top=Vector4.new(px,py,h+1.4+.26*step,1)
             local bottom=Vector4.new(px,py,h-1.4-.26*step,1)
             local ok,r=sq:SyncRaycastByCollisionGroup(top,bottom,static,false,false)
-            if not ok then ok,r=sq:SyncRaycastByCollisionGroup(top,bottom,terrain,false,false)
-            elseif r.normal.z<=.89 then r=deckFace(sq,static,px,py,r,h) end
+            local normal
+            if ok then
+                normal=r.normal
+                if normal.z<=.89 then
+                    r=deckFace(sq,static,px,py,r,h)
+                    normal=r.normal
+                end
+            else
+                ok,r=sq:SyncRaycastByCollisionGroup(top,bottom,terrain,false,false)
+                if ok then normal=r.normal end
+            end
             -- Distinguish no ground, a steep face, and a bumper-height
             -- obstruction. All remain unsupported in the existing reader.
             local z,slope=ok and -998 or -999,0
-            if ok and r.normal.z>.89 then
+            if ok and normal.z>.89 then
                 z=r.position.z
-                slope=(r.normal.x*fy-r.normal.y*fx)/r.normal.z
+                local nx,ny,nz=normal.x,normal.y,normal.z
+                slope=(nx*fy-ny*fx)/nz
                 if k==0 then b.z=z end
-                local grade=-(r.normal.x*fx+r.normal.y*fy)/r.normal.z
+                local grade=-(nx*fx+ny*fy)/nz
                 local dx,dy=fx*step,fy*step
                 local hit,wall=sq:SyncRaycastByCollisionGroup(
                     Vector4.new(px-dx,py-dy,z+.67-grade*step,1),
@@ -183,6 +246,11 @@ local function sections(p,car,trafficTick)
             end
             row[#row+1]=z
             row[#row+1]=slope
+        end
+        local last=b.line[#b.line]
+        if passingSurvey and last and st>=0 and st<22000 and dist<=40
+            and math.abs(last.fx*fy-last.fy*fx)>.04 then
+            crossCheck(sq,static,row,x,y,fx,fy)
         end
         -- Keep ordinary centre samples only. A missing deck breaks the
         -- chain. Interleaved, rear and destination surveys are unrelated.
@@ -227,10 +295,13 @@ local function scan(car,p,f)
     -- within this scan. Every query and actor sample remains live.
     local layers={Vehicle=CName.new('Vehicle'),Character=CName.new('Character'),
                   Static=CName.new('Static'),Terrain=CName.new('Terrain')}
+    -- CET vectors cross the scripting boundary on field access. Copy
+    -- once per scan, without caching any physics hit across frames.
+    local px,py,pz,fx,fy,fz=p.x,p.y,p.z,f.x,f.y,f.z
     local function at(x,y,h)
-        return Vector4.new(p.x+x*f.x-y*f.y,p.y+x*f.y+y*f.x,p.z+h+x*f.z,1)
+        return Vector4.new(px+x*fx-y*fy,py+x*fy+y*fx,pz+h+x*fz,1)
     end
-    local rows={seq,clock,p.x,p.y,p.z,f.x,f.y,f.z}
+    local rows={seq,clock,px,py,pz,fx,fy,fz}
     local seen={}
     local okChase,hot=pcall(function()
         return Game.GetScriptableSystemsContainer():Get('PreventionSystem'):IsChasingPlayer()
@@ -417,15 +488,53 @@ local function scan(car,p,f)
         local aim=0
         if sprint.long and mountedSurvey and line and line.epoch==epoch and
            line.token==sprint.token and clock-line.stamp<=.40 then
+            -- Use the chord between two measured rows on a sweeper.
+            -- A tangent beyond the bend can miss the entire approach.
+            -- Keep the origin on the car, including its lateral offset.
+            local near
             for _,row in ipairs(line) do
                 local along=(row.x-p.x)*f.x+(row.y-p.y)*f.y
+                if along>=0 and along<=14 and row.z>-900 and not near then near=row end
                 if along>=100 and along<=150 and row.z>-900 then
-                    local dot=row.fx*f.x+row.fy*f.y
-                    local side=row.fy*f.x-row.fx*f.y
+                    local dx,dy=row.fx,row.fy
+                    if near then dx,dy=row.x-near.x,row.y-near.y end
+                    local dot=dx*f.x+dy*f.y
+                    local side=dy*f.x-dx*f.y
                     if dot>.98 and math.abs(side)<=.025*dot then aim=side/dot end
                     break
                 end
             end
+        end
+        -- Body pitch can send the original long fan into the asphalt.
+        -- Only classify a static hit as road when this very scan also
+        -- measures the grade and will cast a complete second fan.
+        local deck
+        if sprint.long and passingSurvey then
+            deck=curtainGrade(rows,p.z,f.z)
+            for i=2,10 do if out[i]~=100 then deck=nil end end
+            for i=23,30 do if out[i]~=100 then deck=nil end end
+        end
+        local function roadHit(hit,d,y)
+            if not deck or d<62 or d>reach-6 or deck-f.z<.004 or
+               not hit.normal or not (hit.normal.z>.99) then return false end
+            local z=hit.position.z
+            if not z or not (math.abs(z-(p.z-.42+d*deck))<.18) then return false end
+            local function point(dx,h)
+                return at(d+dx,y+(d+dx)*aim,z-p.z-d*f.z+dx*(deck-f.z)+h)
+            end
+            -- A flat roof, ledge or different level is not road. Match
+            -- the same deck from above at the hit and on both sides.
+            for _,dx in ipairs({-4,0,6}) do
+                local ok,q=sq:SyncRaycastByCollisionGroup(point(dx,.40),point(dx,-.30),layers.Static,false,false)
+                if not ok or not q.normal or not (q.normal.z>.99) or
+                   not (math.abs(q.position.z-z-dx*deck)<.065) then return false end
+            end
+            for _,h in ipairs({.22,.65}) do
+                if sq:SyncRaycastByCollisionGroup(point(-4,h),point(6,h),layers.Static,false,false) then
+                    return false
+                end
+            end
+            return true
         end
         local trace
         local function probe(y,group,grade,label)
@@ -438,6 +547,10 @@ local function scan(car,p,f)
                     return ((h.position.x-p.x)*f.x+(h.position.y-p.y)*f.y)/(f.x*f.x+f.y*f.y)
                 end
                 local d=distance(r)
+                if not grade and label=='static' and roadHit(r,d,y) then
+                    if timing then roadRays=roadRays+1 end
+                    return
+                end
                 if grade and d<=58 then
                     local function own(h)
                         local ok,matched=pcall(function()
@@ -480,16 +593,11 @@ local function scan(car,p,f)
         end
         curtain()
         local tag=(sprint.long and 2000000000 or 1000000000)+sprint.token
-        if sprint.long and passingSurvey and depth>88 then
-            local grade=curtainGrade(rows,p.z,f.z)
-            for i=2,10 do if out[i]~=100 then grade=nil end end
-            for i=23,30 do if out[i]~=100 then grade=nil end end
-            if grade then
-                -- Keep the shorter hit across both fans. Fractional tags
-                -- distinguish level and sloping checks from pitch-only logs.
-                curtain(grade)
-                tag=tag+(grade==0 and .5 or .25)
-            end
+        if deck then
+            -- All characters and vehicles and every unclassified hit
+            -- remain vetoes, including hits in the second fan.
+            curtain(deck)
+            tag=tag+(deck==0 and .5 or .25)
         end
         if trace then trace:close() end
         out[#out+1]=tag
@@ -604,20 +712,23 @@ local function scan(car,p,f)
     write('scan',table.concat(out,' '))
 end
 
-local recoverPin,activeAssist
+local recoverPin,activeAssist,readPlant,nativeDrive
 local impactAt,observedCar
 local lastMotion
 local valid=false
 local scanSeq,scanTime
 local priorHealth
 local function update(dt)
+    nativeDrive=nil
     -- Ownership only. The actuator has a shorter, independent motion lease.
     if blocked or not (dt>0 and dt<.60) then return end
     local sys=Game.GetSystemRequestsHandler()
     if sys:IsPreGame() or sys:IsGamePaused() or Game.GetTimeSystem():IsTimeDilationActive(CName.new('radialMenu')) then return end
     local pl=Game.GetPlayer()
     local car=pl and GetMountedVehicle(pl)
-    if not paths or not car or not car:IsPlayerDriver() or car:IsAutoDriveModeEnabled() or
+    if not paths or not car or not car:IsPlayerDriver() then return end
+    nativeDrive=car:IsAutoDriveModeEnabled() and 1 or 0
+    if nativeDrive==1 or
         pl:IsReplacer() or PlayerPuppet.GetSceneTier(pl)~=1 or car:IsPerformingSceneAnimation() or
         car:IsInQuestOrScenePhysicsState() then return end
     local defs=(GetAllBlackboardDefs or Game.GetAllBlackboardDefs)()
@@ -652,6 +763,7 @@ local function update(dt)
     if mountedSurvey and scanSeq and seq-scanSeq>=3 and clock-scanTime>=.15 and v.x*v.x+v.y*v.y<9 then
         trafficTick=seq-scanSeq>=4 or (seq-scanSeq>=3 and clock-scanTime>=.15)
     end
+    if timing then mark() end
     local refreshed=false
     if interrupted then
         batch,centreline,sprint=nil,nil,nil
@@ -659,12 +771,14 @@ local function update(dt)
         refreshed=sections(p,car,trafficTick)
     end
     surface(p,v)
+    if timing then mark() end
     local bb=car:GetBlackboard()
-    local b=(GetAllBlackboardDefs or Game.GetAllBlackboardDefs)().Vehicle
+    local b=defs.Vehicle
     if interrupted or refreshed or trafficTick then
         scan(car,p,f)
         scanSeq,scanTime=seq,clock
     end
+    if timing then mark() end
     local out={seq,epoch,tostring(car:GetEntityID().hash),clock,dt,p.x,p.y,p.z,v.x,v.y,v.z,f.x,f.y,f.z,
         hp,car.acceleration or -1,car.deceleration or -1,bb:GetInt(b.GearValue),car:AreFrontWheelsCentered() and 1 or 0,
         car:IsInAir() and 1 or 0,car:GetTotalMass(),q and q.x or 0,q and q.y or 0,q and q.z or 0,seq}
@@ -677,20 +791,32 @@ local function update(dt)
        dt<.085 and (v.x-lastMotion.x)^2+(v.y-lastMotion.y)^2>(1.5+10*dt)^2 then
         impactAt=seq
     end
-    lastMotion={x=v.x,y=v.y,epoch=epoch}
+    lastMotion={x=v.x,y=v.y,epoch=epoch,dt=dt,hp=hp,
+        sampled=os and os.clock and os.clock()}
     if priorHealth and hp<priorHealth and (pl:IsInCombat() or pl:PSIsInDriverCombat()) then
         pcall(write,'combatLoss',table.concat({seq,epoch,out[3],clock,hp,priorHealth,seq},' '))
     end
     priorHealth=hp
     -- Optional activity sample immediately before the echo. Keep the
     -- historical frame format when parked, absent or on Stock.
+    if readPlant then
+        local state=readPlant(out[3],dt,q)
+        if not state then return end
+        -- Preserve navigation only. Leave the actuator's frame untouched so
+        -- its independent watchdog stays neutral until fresh observations.
+        if state=='suspended' then return true end
+    end
     local aid=activeAssist and activeAssist(out[3])
     if aid then table.insert(out,#out,aid) end
-    write('frame',table.concat(out,' '))
+    local packet=table.concat(out,' ')
+    if timing then mark() end
+    write('frame',packet)
     return true
 end
 listen('onUpdate',function(dt)
+    if timing then marks={};roadRays=0;mark() end
     local ok,r=pcall(update,dt)
+    if timing and r==true and not pcall(timed,dt) then timing=false end
     if not ok then blocked=true;pcall(write,'err',tostring(r)) end
     if valid and not (ok and r) then revoke() end
     valid=ok and r

@@ -7,7 +7,31 @@ from corridor import Corridor, speed_limit, stopping
 from drive import Stop
 from lattice import Planner, closing_limit, contact, objects, reverse_pose
 from path import clamp
+from manoeuvres import recovery as flat_steer
 from transport import NEUTRAL_AFTER, LEASE_LIMIT
+
+
+def street_trim(v,k,nominal):
+    """Small Hoon Street curvature corrections in ordinary driving only."""
+    # Invert the RC1 pad shaping and rack instead of the stock .36 stick
+    # floor. Rejoin the original command continuously as demand increases.
+    blend=min(1.,(v-7)/5,(.022-abs(k))/.014)
+    if blend<=0 or abs(k)<=.00010:
+        return nominal
+    rack=.675/(1+.0074*(1-.12*clamp((30-v)/10,0.,1.))*v*v)
+    load=min(1.,math.atan(2.70*abs(k))/rack)
+    axis=(math.sqrt(.68**2+1.28*load)-.68)/.64
+    stick=-math.copysign(min(abs(nominal) or .36,.13+.87*axis),k)
+    return nominal+blend*(stick-nominal)
+
+
+def street_budget(profile,s,slip,heading,error,world):
+    # Private Hoon trial. Keep below the 8 m/s² combined planning bound.
+    if (profile and profile.hoon and not profile.bike and profile.cruise in (29,37)
+            and s.assist==6 and s.mass==1800 and not s.air and s.gear>=1
+            and abs(s.fz)<.05 and abs(slip)<.075 and abs(heading)<.16
+            and abs(error)<.55 and not world.tracks and 0<=s.t-world.stamp<.15):
+        return 7.75 if profile.cruise==37 else 7.1
 
 
 def corner_launch(demand,bend,heading,gap,speed):
@@ -15,16 +39,6 @@ def corner_launch(demand,bend,heading,gap,speed):
     if bend>.5 and abs(heading)>.25 and gap<10 and speed<7:
         return min(demand,.45)
     return demand
-
-
-def flat_steer(desired,slip,yaw):
-    # Steering is positive right. Unwind before the tail passes the
-    # normal trip cut-off, then countersteer until rotation subsides.
-    if yaw*slip<=0 or abs(slip)<.08:
-        return desired
-    unwind=clamp((abs(slip)-.08)*6.,0.,1.)
-    opposite=math.copysign(min(.83,.34+.95*abs(slip)),slip)
-    return desired+unwind*(opposite-desired)
 
 
 def catch_upset(p,s,previous,slip,error,desired):
@@ -96,11 +110,131 @@ def pedal_request(speed,v,pitch,full_send,reason):
     return clamp(.34*headroom+.1+.8*pitch,-1,1)
 
 
+def power_traffic_clear(planner,s,p,f):
+    """Only observed traffic receding behind the car can be disregarded.
+
+    Keep the full timed body sweep. A passing, crossing, untyped or hidden
+    actor must still suppress the extra impulse.
+    """
+    w=planner.c.world
+    if not w.tracks:
+        return True
+    if not .99<=abs(f)<=1.01 or s.assist!=5 or not 0<=s.t-w.stamp<.115 or not 0<=s.seq-w.seq<=4:
+        return False
+    for key,a in w.tracks.items():
+        if (not getattr(a,'ordinary_car',False) or a.pedestrian or a.police or a.pursuing
+                or a.stamp!=w.stamp or key not in w.observed or a.error>.35
+                or abs(a.turn_rate)>.08 or (a.heading/f).real<.95):
+            return False
+        u=a.velocity/f
+        if not (0<=u.real<s.planar-1 and abs(u.imag)<1
+                and ((a.pos-p)/f).real+u.real*(s.t-a.stamp)<-12-a.error):
+            return False
+    return True
+
+
+def power_corridor(hits, position, forward, reason, remaining, gap):
+    # The lattice already reduced gap for bends, obstacles and stopping.
+    # An old return completely behind the rear axle must not veto a clear
+    # forward sweep. Retain every hit for reversing and future decisions.
+    if (reason not in ('range','goal') or not math.isfinite(remaining)
+            or not math.isfinite(gap) or not .85<=abs(forward)<=1.15
+            or not all(((q-position)/forward).real< -5 for q,_,_ in hits.values())):
+        return 0.
+    return min(remaining,gap)
+
+
+def powered_stop(s,lag,brake):
+    return 8+stopping(s.planar+2.35,.085,max(.27,lag),min(6.,brake),12.)
+
+
+def power_room(s, speed, gap, lag, brake):
+    """Reserve a full delayed stop with added acceleration, never extra grip."""
+    if s.assist==5:
+        # Even at maximum runway thrust a single clearance can add at
+        # most 2.35 m/s. Reserve that step plus native pull until braking.
+        return (not s.air and s.gear>=1 and s.gas>=.98 and not s.brake
+                and 3<=s.planar and s.planar+5<speed and .01<=s.dt<=.055
+                and abs(s.fz)<.06 and math.isfinite(gap) and math.isfinite(speed)
+                and gap>powered_stop(s,lag,brake))
+    return (s.assist==4 and not s.air and s.gear>=3 and s.gas>=.98 and not s.brake
+            and 19<=s.planar and s.planar+4<speed and .01<=s.dt<=.055
+            and abs(s.fz)<.06 and math.isfinite(gap) and math.isfinite(speed)
+            and gap>8+stopping(s.planar,.085,max(.27,lag),min(6.,brake),16.))
+
+
+def clear_power_lane(driver,s,i,position,forward,error,lateral,speed,gap):
+    """Can the selected, measured braking line clear every static return?
+
+    The ordinary lattice has already swept this option against all bodies.
+    Keep those hits intact. A distant outer fan hit can be several metres
+    outside that line while the straight-ahead curtain is still clear.
+    """
+    c,planner=driver.c,driver.planner
+    option=planner.best
+    left=driver.end-i
+    if not power_room(s,speed,min(left,gap),planner.lag,planner.brake):
+        return False
+    if not power_traffic_clear(planner,s,position,forward):
+        return False
+    if power_corridor(c.hits,position,forward,option.reason,left,gap)>0:
+        return True
+    curve=option.curve
+    # At lower speeds a complete short survey can already cover the
+    # powered stop. A partial long survey never earns extended sight.
+    short=s.planar<23 and option.width>=6 and powered_stop(s,planner.lag,planner.brake)<80
+    if (s.assist!=5 or not planner.sprint_car or not (short or c.long_range and s.planar>=28)
+            or not c.rows or not hasattr(c.road,'deck') or not 0<len(c.hits)<=6
+            or c.transient or c.crests or planner.threats
+            or planner.waiting or planner.resume_pass or planner.reservations
+            or not 0<=s.t-driver.plan_time<.115 or not 0<=s.t-c.world.stamp<.115
+            or not 0<=s.seq-c.world.seq<=4 or not .99<=abs(forward)<=1.01
+            or option.reason not in ('range','goal') or not math.isfinite(gap)
+            or option.graze_m or option.width<5 or not math.isfinite(option.cost)
+            or not 0<=option.age<=.72 or curve.rejoin
+            or abs(error)>.35 or abs(lateral)>.45 or abs(curve.offset(i)-curve.goal)>.15):
+        return False
+    needed=powered_stop(s,planner.lag,planner.brake)
+    if not min(c.visible(s)-planner.half-.3,option.room)>needed:
+        return False
+    # Enclose the whole rotating chassis, the static return and its
+    # uncertainty, plus tracking drift and a further half metre of reserve.
+    drift=max(abs(error),abs(lateral))
+    radius=math.hypot(planner.half+.15,planner.wide+.10)+.35+drift+.5
+    hits=[q for q,_,_ in c.hits.values()]
+    if not all(abs(((q-position)/forward).imag)>=radius for q in hits):
+        return False
+    r=c.road
+    previous=position
+    distance=0.
+    for j in range(i+1,min(i+285,driver.end)+1):
+        y=curve.offset(j)+error*max(0,1-(j-i)/12)
+        if (abs(y-curve.goal)>.5 or abs(r.k[j])>.004 or
+                j-i>=58 and not c.in_beams(j,y,planner.wide+.15+drift)):
+            return False
+        q=r.p[j]+1j*y*r.f[j]
+        step=q-previous
+        length=abs(step)
+        if not 0<length<=2:
+            return False
+        for hit in hits:
+            delta=hit-previous
+            if abs(delta)<=radius+length and abs(delta-step*clamp((delta/step).real,0,1))<=radius:
+                return False
+        distance+=length
+        if distance>=needed:
+            # The candidate already checked connected intervals on each
+            # row. Its distant support must still reach the stopping point.
+            return any(st>=j and 0<=s.t-row.stamp<=.52 for st,row in c.rows.items())
+        previous=q
+    return False
+
+
 def powered_response(s,previous):
     # Handling varies by load, throttle and frame timing. In a powered
     # approach, account for measured continuing thrust over the pad lag.
     # Never shorten stopping room based on a preset name.
-    if (previous is None or getattr(s,'assist',0) not in (1,2,3,4)
+    if (previous is None or getattr(s,'assist',0) not in (1,2,3,4,5)
             or previous.assist!=s.assist or s.seq!=previous.seq+1
             or s.gear!=previous.gear or s.gear<1 or s.speed<4
             or min(s.gas,previous.gas)<.6 or s.brake or previous.brake
@@ -175,6 +309,11 @@ def turn_response(p,s,j,feed,slip,error,heading):
     lateral=s.planar*max(abs(p.yaw),s.planar*max(abs(feed),abs(ahead)))
     room=clamp((planner.lateral-lateral)/2.,0.,1.)
     pickup=(.08 if full else .045)*room*(1.+opening)
+    if full and opening>0 and abs(slip)<.035 and abs(error)<.3:
+        # A full pedal was already requested for >.7 m/s headroom.
+        # Spend the remaining lateral budget while the exit unwinds,
+        # including on a settled inside line. No extra turn-in torque.
+        pickup+=.34*opening*room*clamp(1.-abs(slip)/.035,0.,1.)
     return math.copysign(correction,ahead),pickup
 
 
@@ -298,6 +437,7 @@ class Pilot:
         if (old.sprint_car and old.best and self.last
                 and old.best.reason=='range' and not old.waiting and not old.threats
                 and not previous.world.tracks and not previous.transient and not previous.crests
+                and not previous.hits and old.best.age+s.t-self.last.t<=.42
                 and not self.retreat and not self.rear_wait and self.hold_station is None
                 and 0<s.t-self.last.t<=.18 and old.best.room>=45):
             self.coast_until=self.last.t+.22
@@ -410,7 +550,7 @@ class Pilot:
             return 0,0,0,0,'resense'
         if (s.t<getattr(self,'coast_until',-1) and self.c.full_send_car
                 and self.planner.sprint_car and not self.c.world.tracks and not self.c.transient
-                and not s.air and s.gear>0 and s.planar>10 and abs(heading)<.10
+                and not c.hits and not s.air and s.gear>0 and s.planar>10 and abs(heading)<.10
                 and self.end-i>stopping(s.planar)+15
                 and max(map(abs,self.road.k[i:i+30]))<.009):
             return 0,0,0,0,'resense'
@@ -570,10 +710,14 @@ class Pilot:
     def at_rest(self,s,first,p,e,heading,left,near,pedals,*,resurvey=False):
         r=self.road
         if hasattr(r,'deck') and self.end==r.end and left<=4:
-            from terminal import evidence, parallel_sections
+            from terminal import evidence, parallel_sections, stationary_support
             proof=evidence(self.c,s,first,self.planner.waiting)
-            if (self.c.full_send_car and getattr(r,'stop_bound',None) and
-                    not proof['same_deck'] and proof['clear'] and abs(p-r.goal)<=4
+            # A direct pin can lose the entire rolling survey on a slope.
+            # Spend the existing parked scan budget on the footprint before
+            # releasing the brake. Do not infer ground from the GPS deck.
+            direct=self.c.full_send_car and not getattr(r,'stop_bound',None)
+            if (self.c.full_send_car and not stationary_support(proof)
+                    and proof['clear'] and abs(p-r.goal)<=4
                     and abs(e)<=2 and abs(heading)<=.45 and abs(s.z-first.gz)<=2
                     and not s.air and s.planar<.05 and self.parallel_check is None):
                 span=parallel_sections(self.c,s,proof)
@@ -587,17 +731,21 @@ class Pilot:
                     self.c.batch=span[0]
                     print('checking parallel stop',proof,flush=True)
                     return 0,0,0,1,'checking-stop'
-            if self.parallel_check and not proof['same_deck']:
+            if self.parallel_check and not stationary_support(proof):
                 return 0,0,0,1,'checking-stop'
-            if ((resurvey or getattr(r,'kerb_bound',None)) and abs(p-r.goal)<=4 and
-                    not (proof['support'] and proof['clear'] and proof['aligned'])):
+            # A direct stop already checks the actual rotated hull and
+            # heading below. Only a kerb or resurvey demands parallelism.
+            strict=resurvey or getattr(r,'kerb_bound',None)
+            if (abs(p-r.goal)<=4 and
+                    ((direct and not stationary_support(proof)) or
+                     (strict and not (proof['support'] and proof['clear'] and proof['aligned'])))):
                 # Complete the stationary scan before judging a
                 # kerbside stop. A missing row cannot verify it.
                 if self.verify_stop is None:
                     self.verify_stop=s.t
                 if s.t-self.verify_stop<1.2:
                     return 0,*pedals,'checking-stop'
-                raise ValueError('unverified terminal stop' if resurvey else 'unverified kerbside stop')
+                raise ValueError('unverified terminal stop' if resurvey or direct else 'unverified kerbside stop')
             print('terminal',proof,flush=True)
             if getattr(r,'stop_bound',None) and (not proof.get('same_deck') or abs(p-r.goal)>4):
                 return 0,*pedals,'reapproach'
@@ -687,6 +835,11 @@ class Pilot:
         slip=phase(f/complex(s.vx,s.vy)) if v>2 else 0.
         if calibrated:
             self.planner.brake=straight_brake(s,r,i,slip,self.yaw,self.brake_bound)
+        dynamics=self.planner.response
+        if self.planner.sprint_car:
+            dynamics.observe(s,self.yaw,slip,self.steer)
+            if dynamics.brake_cap is not None:
+                self.planner.brake=min(self.planner.brake,dynamics.brake_cap)
         if v>4 and abs(slip)>.42:
             raise ValueError('slip')
         self.check_progress(s,i)
@@ -735,6 +888,8 @@ class Pilot:
             if (self.c.last_scan<=anchor.seq or not 0<=s.t-w.stamp<=.20
                     or s.seq-w.seq>6 or (self.pause and not fresh)):
                 raise ValueError('stale parallel check')
+            if not getattr(r,'stop_bound',None):
+                raise ValueError('unverified terminal stop')
             print('unverified parallel stop',flush=True)
             return 0,0,0,1,'reapproach'
         if self.c.last_scan>=0:
@@ -772,6 +927,8 @@ class Pilot:
         planner=self.planner
         if self.c.last_scan>=0 and (fresh or self.last_ready!=self.c.ready):
             self.last_ready=self.c.ready
+            planner.street_turn=(street_budget(self.profile,s,slip,heading,e,w)
+                                 if calibrated and not reacquiring and self.hold_station is None else None)
             planner.plan(s,i,e,heading,self.yaw)
             self.planned=i
             self.plan_time=s.t
@@ -829,6 +986,8 @@ class Pilot:
         # entry and exit, where feed-forward curvature is still small.
         if bend:
             gain+=min(bend,(14-v)/4)*(.248-gain)
+        if planner.sprint_car and v>=14 and abs(slip)<.055 and abs(heading)<.14:
+            gain=planner.response.steering(v,gain)
         desired=-math.copysign(min(.86,.36+.64*(abs(k)/gain)**.55),k) if abs(k)>.0006 else 0
         if self.profile and self.profile.bike and v<8:
             walking=-math.copysign(min(.77,.4+1.35*abs(k)),k) if abs(k)>.001 else 0
@@ -838,6 +997,14 @@ class Pilot:
         # travel while yaw is building. Keep the loss-of-control cutout.
         commanded=(self.slide and self.slide.began is not None and
                    (self.slide.released is None or s.t-self.slide.released<.8))
+        if (calibrated and s.assist==6 and not s.air and not commanded
+                and not reacquiring and self.hold_station is None
+                and not planner.threats and not planner.waiting
+                and not self.c.transient and not planner.resume_pass
+                and not planner.reservations and not planner.flank_side
+                and option.reason=='range' and option.room>30
+                and abs(error)<.55 and abs(slip)<.055 and abs(heading)<.14):
+            desired=street_trim(v,k,desired)
         if (commanded and not s.air and abs(error)<1.1 and abs(slip)>.10):
             self.upset=None
             desired=flat_steer(desired,slip,self.yaw)
@@ -864,6 +1031,17 @@ class Pilot:
         if (option.limit>planner.cruise and pace==planner.cruise and
                 getattr(r,'fast_limit',None) and r.fast_limit[0]==planner.open_speed):
             pace=r.fast_limit[1][j]
+        if (planner.street_turn and option.reason=='range' and gap>=35
+                and not planner.waiting and not planner.threats and not self.c.transient
+                and not self.c.crests and not w.tracks and not curve.rejoin
+                and abs(curve.goal)<=1.65 and option.width>=7 and self.hold_station is None
+                and street_budget(self.profile,s,slip,heading,error,w)):
+            # Never lift independent stops or terminal limits. Recompute only
+            # the original geometry envelope, including its braking preview.
+            if not hasattr(self,'turn_limits'):
+                self.turn_limits=r.speed_envelope(planner.cruise,planner.street_turn)
+            if pace==r.limit[j] and pace<planner.cruise:
+                pace=self.turn_limits[j]
         tracks=w.tracks.values()
         if (planner.race_car and planner.waiting and abs(curve.goal)>1.55 and not curve.rejoin
                 and option.reason in ('range','split','edge','body','bend') and gap>=24
@@ -876,8 +1054,9 @@ class Pilot:
         # A measured boost can increase stopping room, never justify
         # assuming more passing power than the underlying vehicle has.
         thrust=max(planner.power,powered_response(s,previous)) if sprint else planner.power
-        speed=min(option.limit,pace,speed_limit(gap,0,planner.brake,thrust,lag),
-                  closing_limit(s,tracks,planner.brake,thrust,lag))
+        room_cap=speed_limit(gap,0,planner.brake,thrust,lag)
+        traffic_cap=closing_limit(s,tracks,planner.brake,thrust,lag)
+        speed=min(option.limit,pace,room_cap,traffic_cap)
         if sprint:
             speed=min(speed,planner.paired_yield(s,i,e))
         # A paired approach extends the reference past the pin for both
@@ -950,6 +1129,8 @@ class Pilot:
             # bend is active only on car profiles. Keep enough room to
             # remeasure the outside kerb after a mid-turn traffic stop.
             demand=corner_launch(demand,bend,heading,gap,v)
+            if sprint:
+                demand=planner.response.exit_power(demand,slip,self.yaw)
             if option.reason=='squeeze':
                 demand=min(demand,.27)
             if demand<=.5 or v>.25:
@@ -977,7 +1158,19 @@ class Pilot:
         elif self.why!='stuck':
             self.no_response=None
         latency=(time.perf_counter()-begin)*1000
+        # One observation only. The optional handling companion independently
+        # checks actual pedal delivery, shift, slip and measured native pull.
+        if (sprint and getattr(s,'assist',0) in (4,5) and not self.upset and not commanded and self.hold_station is None
+                and pedals==(1.,0,0) and abs(self.steer)<.46 and abs(slip)<.045
+                and abs(k)*v*v<3 and abs(heading)<.045 and abs(error)<.5
+                and abs(self.yaw)<.16 and not planner.waiting and not planner.threats
+                and not self.c.transient
+                and not self.c.crests and 0<=s.t-w.stamp<.115
+                and (self.c.long_range or (s.assist==5 and v<23 and option.width>=6))
+                and clear_power_lane(self,s,i,p,f,error,lateral,speed,gap)):
+            self.power_seq=s.seq
         label=(f'{self.why},{i},{error:.3f},{speed:.2f},{self.yaw:.3f},{slip:.3f},{k:.4f},'
                f'{curve.goal:.2f},{gap:.2f},{option.width:.1f},{option.age:.3f},{s.t-w.stamp:.3f},'
-               f'{latency:.3f},{planner.brake:.2f},{len(planner.waiting)}')
+               f'{latency:.3f},{planner.brake:.2f},{len(planner.waiting)},'
+               f'{option.limit:.2f},{pace:.2f},{room_cap:.2f},{traffic_cap:.2f},{planner.street_turn or 0}')
         return self.steer if pulse or not pedals[2] else 0,*pedals,label

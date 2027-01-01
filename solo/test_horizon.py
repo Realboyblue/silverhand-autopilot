@@ -149,6 +149,29 @@ class Horizon(unittest.TestCase):
             c.world.origin=-1j*y
             self.assertLess(limit(),30.)
 
+    def test_power_through_a_supported_trim_requires_extra_width(self):
+        for y in (1.95,-1.95,3.39,-3.39):
+            s,p,_=self.sample(bike=False)
+            c=p.c
+            sign=1 if y>0 else -1
+            goal,edge=(1.6,3.05) if abs(y)<2 else (3.01,4.65)
+            s=replace(s,y=y,vx=35)
+            c.world.origin=complex(0,y)
+            bands=c.sections(s,0,y,branches=True)
+            bodies=nearby(c.road,0,bands[-1][0],[])
+            curve=Curve(0,y,0,sign*goal,48,0)
+            def check(rows=bands,line=curve):
+                return p.planner.assess(s,0,y,line,rows,bodies)
+            self.assertGreater(check().limit,37)
+            self.assertLessEqual(check(line=replace(curve,goal=sign*(goal-.3))).limit,37)
+            c.road.junction[0]=60
+            self.assertLessEqual(check().limit,37)
+            c.road.junction[0]=float('inf')
+            narrow=[(j,[(-edge,edge,0.)],age)for j,_,age in bands]
+            self.assertLess(check(narrow).limit,37)
+            c.world.origin=complex(0,-y)
+            self.assertLess(check().limit,30)
+
     def test_speed_limited_by_evidence(self):
         for bike in (True,False):
             s,p,scan=self.sample(bike=bike)

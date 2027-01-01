@@ -73,3 +73,27 @@ class Clearance(TestCase):
                     scan[32]=.05
                     with self.assertRaises(ValueError):
                         p.c.rays(s,0,scan)
+
+    def test_sweeper_preserves_offset_and_measures_a_real_obstruction(self):
+        for side in (-1,1):
+            actor=Body(9,145+1.45j*side,1,.42,kind=3)
+            s,p,sensor=test_horizon.Horizon().create(37,False,[actor])
+            sensor.full_send_car=True
+            s=replace(s,t=1.,seq=1)
+            sensor.arc_line=(s.epoch,sensor.token,1.,[
+                (5,5-2j*side,1,0,0,0),(115,115-.9j*side,1+.023j*side,0,0,0)])
+            scan=sensor.observe(s)
+            p.c.world.refresh(s,sensor.world)
+            p.c.rays(s,0,scan)
+            self.assertAlmostEqual(p.c.aim,.01*side)
+            self.assertLess(scan[31],145)
+            self.assertFalse(p.c.in_beams(150,-side*2.,1.1))
+
+    def test_empty_straight_junction_can_be_measured(self):
+        for speed,bike in ((37,False),(29,False),(22,False),(37,True)):
+            s,p,_=test_horizon.Horizon().create(speed,bike)
+            c=p.c
+            c.road.junction[0]=40
+            self.assertEqual(c.ahead(s,0),speed==37 and not bike)
+            c.world.tracks['unknown']=object()
+            self.assertFalse(c.ahead(s,0))

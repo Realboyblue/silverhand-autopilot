@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-alpha.8 · Experimental
+
+- Added optional Street integration for the Hoon with a compatible Vehicle Dynamics release.
+- Adjusted small steering corrections and corner approaches in Full Send.
+- A short interruption can now suspend input while the driver checks whether the same trip can safely continue. Longer gaps and loss of control still end the trip.
+- Stock driving remains available without a handling mod. Keep a local lane graph and stay ready to take over.
+
 ## 1.0.0-alpha.7 · public experimental alpha
 
 - Move Full Send long-range traffic scans ahead at lower frame rates and spread terrain queries across lighter frames. Keep the observation expiry and manual override intact.

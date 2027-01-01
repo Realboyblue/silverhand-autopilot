@@ -69,8 +69,9 @@ local function advance(t,event)
 end
 events.onInit()
 native=true;ride();assert(not token)
-native=false;velocity=1;ride();assert(not token)
-velocity=0;ride();assert(pending and not api.isDriving('42'))
+native=false;velocity=12;ride()
+assert(pending and token:match('%-roll$') and not api.isDriving('42'))
+velocity=0
 local id=token
 files.response='other 5 drive other'
 advance(.2);assert(#seen==0)

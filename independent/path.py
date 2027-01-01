@@ -364,8 +364,8 @@ class Path:
         self.fast_limit=None
         self.limit=self.speed_envelope(speed)
 
-    def speed_envelope(self,speed):
-        limits=[min(speed,sqrt(6.8/max(.0001,abs(k)))) for k in self.k]
+    def speed_envelope(self,speed,lateral=6.8):
+        limits=[min(speed,sqrt(lateral/max(.0001,abs(k)))) for k in self.k]
         limits[-1]=0
         for i in reversed(range(self.end)):
             limits[i]=min(limits[i],sqrt(limits[i+1]**2+12))

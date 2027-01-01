@@ -30,6 +30,20 @@ def config(path):
         raise ValueError('missing SilverhandAutopilot CET entry point')
     if (mod.parent/'RoadPilot'/'init.lua').exists():
         raise ValueError('use a separate profile without the previous controller')
+    dyn=mod.parent/'SilverhandDynamics'
+    data['physics']='street' if dyn.exists() else 'standard'
+    if dyn.exists():
+        if any((mod.parent/x).exists() for x in ('SilverhandHandling','CityAxlesPOC','Corsapunk')):
+            raise ValueError('conflicting physics writer')
+        if (not (dyn/'profile').is_file() or (dyn/'profile').read_text().strip()!='street' or
+                (dyn/'rig').exists() or (dyn/'model').exists() or not (dyn/'init.lua').is_file() or
+                'street-xinput-1' not in (dyn/'init.lua').read_text()):
+            raise ValueError('requires the compatible Street hybrid')
+        import hashlib
+        dll=data['game']/'red4ext/plugins/SilverhandDynamics/SilverhandDynamics.dll'
+        if (not dll.is_file() or hashlib.sha256(dll.read_bytes()).hexdigest()!=
+                'dfcba2c2126d908acbac67aa98900ef9d30aaa800b7ce74b124e3d2be04c7a15'):
+            raise ValueError('missing or unverified Street DLL')
     if not data['lanes'].is_file():
         raise ValueError('supply a local lane graph')
     if 'nested_auth' in data and not data['nested_auth'].is_file():
@@ -57,10 +71,11 @@ def check_window(window, expected, env):
         raise ValueError(f'expected {expected} window')
 
 
-def prepare(data, window, outer):
+def prepare(data, window, outer, *, prepared=None):
     env = dict(os.environ, SILVERHAND_GAME=str(data['game']), SILVERHAND_LANES=str(data['lanes']),
                SILVERHAND_SETTINGS=str(data.get('settings',os.devnull)),
                SILVERHAND_UNTIL=str(time.time()+data['seconds']))
+    env['SILVERHAND_PHYSICS']=data.get('physics','standard')
     if bool(outer) != ('nested_display' in data):
         raise ValueError('--outer-window is required for nested display only')
     if outer:
@@ -77,7 +92,11 @@ def prepare(data, window, outer):
     for name in ('cancel','alert','recording','driver.sock'):
         if (work/name).exists():
             raise ValueError(f'session directory has {name}, refusing to launch')
-    if any(Path('/sys/class/input').glob('js*')) or not os.access('/dev/uinput',os.W_OK):
+    from pad import sole_pad,controllers
+    if prepared is not None:
+        if not sole_pad(prepared):
+            raise ValueError('standby controller changed')
+    elif controllers() or not os.access('/dev/uinput',os.W_OK):
         raise ValueError('disconnect other controllers and check uinput access')
     return env
 

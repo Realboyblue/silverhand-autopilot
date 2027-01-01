@@ -77,6 +77,48 @@ class ParallelStop(TestCase):
         self.assertTrue(self.trip.park_ack(self.now))
         self.worker.submit.assert_not_called()
 
+    def direct_stop(self):
+        self.setup_trip(height=0.)
+        self.first=replace(self.first,gy=0.)
+        self.now=self.pose=replace(self.pose,x=98.65,y=0.)
+        net=Network(pair())
+        road,_=select(net,self.first,37)
+        self.assertFalse(getattr(road,'stop_bound',None))
+        self.trip=Trip(road,self.trip.profile,None,net,self.worker,None,sensor=self.sensor)
+        self.p=self.trip.driver
+        self.p.i=road.end-1
+        for _ in range(24):
+            cmd=self.step(empty=True)
+            self.assertEqual(cmd[0:2],(0,0))
+            self.assertNotIn(cmd[-1],('check-park','arrived'))
+            if self.p.parallel_check:
+                break
+        self.assertIsNotNone(self.p.parallel_check)
+        self.assertFalse(self.p.c.terminal)
+
+    def test_direct_pin_with_no_evidence_times_out_under_brake(self):
+        self.direct_stop()
+        from unittest.mock import patch
+        with patch('terminal.measured_support',return_value={}):
+            with self.assertRaisesRegex(ValueError,'unverified terminal stop'):
+                for _ in range(48):
+                    cmd=self.step()
+                    self.assertEqual(cmd[:4],(0,0,0,1))
+        self.assertFalse(self.trip.completed)
+        self.worker.submit.assert_not_called()
+
+    def test_direct_pin_with_empty_rolling_scan_rechecks_before_neutral(self):
+        self.direct_stop()
+        for _ in range(28):
+            cmd=self.step()
+            if cmd[-1]=='check-park':
+                break
+            self.assertEqual(cmd[:4],(0,0,0,1))
+        self.assertEqual(cmd[-1],'check-park')
+        proof=evidence(self.p.c,self.now,self.first,False)
+        self.assertTrue(proof['support'] and proof['clear'] and proof['aligned'])
+        self.worker.submit.assert_not_called()
+
     def test_original_pin_mirrored_rests_and_neutral_ack(self):
         for side in (-1,1):
             self.setup_trip(side)

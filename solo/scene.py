@@ -268,6 +268,8 @@ class Scene:
         # Native polygon half widths are 2.5 or 5 m. Synthetic lanes may vary.
         self.radius = max((l.width*.5 for l in net.lanes.values()),default=0.)+.56
 
+    triangles = staticmethod(_triangles)
+
     def _tile(self, index):
         x, y = index
         centre = complex(x+.5,y+.5)*_TILE
@@ -303,7 +305,7 @@ class Scene:
                     sides.append((a,f,abs(d),lane.width/2,lane.z[i],
                                  (lane.z[i+1]-lane.z[i])/abs(d),lane.group,lane.id))
                 if key not in self._segments:
-                    self._segments[key] = (tuple(_triangles(lane,i)), tuple(_edges(lane,i,f)))
+                    self._segments[key] = (tuple(self.triangles(lane,i)), tuple(_edges(lane,i,f)))
                 tris,borders = self._segments[key]
                 candidates.extend(tris)
                 edges.extend(borders)

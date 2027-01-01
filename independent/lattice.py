@@ -6,6 +6,38 @@ from math import atan, cos, sin, sqrt, tan
 from corridor import stopping, speed_limit
 from path import clamp
 from sweep import overlap
+from manoeuvres import Response, kerb_speed
+
+
+def defer_alternatives(s, option, old, lag, brake, power):
+    """On a slow game tick, finish a complete sweep of the existing line first."""
+    return (old is not None and option.curve is old.curve and .050<=s.dt<.085
+            and not s.air and s.planar>=15 and option.reason=='range'
+            and not option.curve.rejoin and abs(option.curve.goal)<=2
+            and option.cost<float('inf') and option.exposure<.5 and not option.graze_m
+            and option.limit>=s.planar
+            and option.room>=8+stopping(s.planar,.085,lag,brake,max(16.,power)))
+
+
+def defer_pass(s, option, old, world, i, road):
+    """Recheck the current braking line before spending a slow tick on a pass."""
+    if (old is None or old.reason!='body' or option.curve is not old.curve
+            or option.reason!='body' or not .060<=s.dt<.085 or s.air
+            or s.planar<18 or not 0<s.planar-option.limit<=4
+            or s.brake<=.05 or s.gas or option.room<2*s.planar
+            or not option.cost<float('inf') or option.exposure or option.graze_m
+            or option.curve.rejoin or abs(option.curve.goal)>1.65
+            or abs(option.curve.offset(i)-option.curve.goal)>.25
+            or abs(option.curve.angle(i))>.015 or road.end-i<100
+            or max(map(abs,road.k[i:i+45]))>.004 or len(world.tracks)!=1
+            or not 0<=s.t-world.stamp<=.15 or not 0<=s.seq-world.seq<=4):
+        return False
+    key,a=next(iter(world.tracks.items()))
+    q=(a.pos-complex(s.x,s.y))/road.f[i]
+    return (key in world.observed and a.stamp==world.stamp and a.ordinary_car
+            and not (a.pedestrian or a.police or a.pursuing)
+            and (a.heading/road.f[i]).real>.94 and abs(a.velocity)<2
+            and abs(q.imag)<3 and q.real>2*s.planar)
 
 
 def reverse_pose(p,f,distance,k):
@@ -400,7 +432,9 @@ class Planner:
         self.wide=1.15
         self.brake=6.
         self.max_curvature=.13
+        self.response=Response()
         self.lateral=6.6
+        self.street_turn=None
         self.race=False
         self.tight_approach=False
         self.threats=()
@@ -498,6 +532,14 @@ class Planner:
                 goals.append(y)
         if abs(e)>.4 and all(abs(e-g)>.45 for g in goals):
             goals.append(e)
+        # Do not change the timing of a paired stop or an existing
+        # reservation. A fresh lane change needs space for the return
+        # and a delayed stop, with no car already running alongside.
+        fit=(self.sprint_car and v>=8 and not self.threats and
+             not (self.waiting or self.reservations or self.merge_intent or self.resume_pass) and
+             (self.c.world.tracks or self.c.hits) and not self.c.parking and
+             self.c.end-i>max(80,3*v+stopping(v,0,self.lag,self.brake,self.power)) and
+             all(abs(a.pos-complex(s.x,s.y))>10 for a in self.c.world.tracks.values()))
         for goal in goals_to_hold or goals:
             if self.flank_side and goal*self.flank_side<2.6:
                 continue
@@ -506,6 +548,13 @@ class Planner:
                 continue
             delta=abs(goal-e-lead*drift)
             length=max(11,1.12*v,sqrt(5.78*delta/.108),max(8,v)*sqrt(5.78*delta/6.4))
+            # Keep the previously swept line first. Offer a transition
+            # sized for the measured car when joining a flank or escaping
+            # a blockage. All choices still go through assess().
+            if fit and delta>1:
+                fitted=self.response.shift(v,delta,drift,self.lateral)
+                if fitted and length*1.04<fitted<length*1.40:
+                    yield Curve(i,e,drift,goal,fitted,lead)
             yield Curve(i,e,drift,goal,length,lead)
             if delta>1 and abs(goal)<=3.7:
                 yield Curve(i,e,drift,goal,length*1.45,lead)
@@ -1101,8 +1150,17 @@ class Planner:
     def pinched_restart(self,s,i,e,bands,option):
         """A short clear prefix on a closing flank isn't a way back."""
         if (s.planar>.14 or abs(e)<2.5 or self.waiting or self.threats
-                or self.c.end-i<=25 or not self.c.world.tracks):
+                or self.c.end-i<=25):
             return False
+        if not self.c.world.tracks:
+            # A narrowing verge needs the close rear-to-front scan even on
+            # an empty road. A divider *between* us and the centre needs
+            # the ordinary split survey instead. Do not span that gap.
+            if (not self.sprint_car or option.reason!='edge' or option.room>=5
+                    or abs(e)>3.6 or self.c.transient or not bands
+                    or not any(lo<=min(0.,e) and hi>=max(0.,e)
+                               for lo,hi,_ in bands[0][1])):
+                return False
         need=max(16.,10*sqrt(5.78*abs(e)/6.4))+self.half
         for station,intervals,age in bands:
             if station-i>need:
@@ -1129,6 +1187,12 @@ class Planner:
         previous_band=None
         old=self.best.curve if self.best else None
         tracking=e-curve.offset(i)
+        # Increase cornering demand only on a supported, nearly centred
+        # route. Lane changes keep the normal lateral budget.
+        turn=self.street_turn if (self.street_turn and not brush and not restart
+             and not curve.rejoin and abs(curve.goal)<=1.65 and abs(tracking)<.65
+             and not self.threats and not self.waiting and not self.c.world.tracks
+             and not self.c.transient and not self.c.crests) else None
         extended=bands[-1][0]-i>86 and getattr(self.c,'sprint',False)
         sprint=self.sprint_car
         # The forward rays are centred on the car. A settled racing
@@ -1144,12 +1208,33 @@ class Planner:
                 and not self.c.transient and not self.c.crests and not s.air
                 and all(self.remote_track(s,i,key,a) for key,a in self.c.world.tracks.items())):
             through=True
+        # At high speed the Hoon weaves a few decimetres around its
+        # offset. A small correction on an empty straight is not a
+        # fresh lane change. Charge the complete lateral uncertainty
+        # against BOTH the ground strip and the live ray footprint.
+        drift_margin=0.
+        if (not through and extended and sprint and self.c.long_range
+                and not self.waiting and not self.threats and not self.flank_side
+                and not self.resume_pass and not self.c.world.tracks
+                and not self.c.transient and not self.c.crests and not self.c.hits
+                and not curve.rejoin and not isinstance(curve,Centerline)
+                and not s.air and self.c.end-i>180 and 24<=v
+                and abs(curve.goal)<=4.65-.46 and abs(e-curve.goal)<.46
+                and abs(curve.offset(i)-curve.goal)<.46 and abs(curve.angle(i))<.016
+                and abs(tracking)<.46 and abs(s.fz)<.035
+                and max(map(abs,r.k[i:i+100]))*v*v<3.):
+            drift_margin=max(abs(e-curve.goal),abs(tracking),abs(curve.offset(i)-curve.goal))
+            through=True
         open_run=extended and through and not self.waiting
         if open_run and self.threats:
             from pursuit import pulling_away
             open_run=(sprint and self.c.long_range and not self.c.transient
                       and not self.c.crests and not self.c.hits and not s.air
                       and pulling_away(self.c.world,s,self.threats))
+        if (open_run and sprint and hasattr(r,'junction') and r.junction[i]<=99):
+            # Keep a crossing within normal cruise. The new scan can
+            # preserve approach momentum only with fresh empty traffic.
+            open_run=False
         target=self.open_speed if open_run else self.cruise
         graze=(set() if sprint and not brush and not self.threats and
                not self.resume_pass and not self.flank_side and
@@ -1178,7 +1263,7 @@ class Planner:
                 reason='bend'
                 break
             k/=den
-            body=self.wide*abs(cos(slope))+.10+abs(sin(slope))*self.half
+            body=self.wide*abs(cos(slope))+.10+abs(sin(slope))*self.half+drift_margin
             if extended and j-i>=58:
                 aligned=aligned and self.c.in_beams(j,y,body)
                 if j-i>86 and not aligned:
@@ -1210,7 +1295,7 @@ class Planner:
                         and side*(outer-e)>.55 and hi-lo>=2*self.wide
                         and row_data.bevel(side,outer,h,body+side*(y-outer))):
                     edge=0.
-                    speed=min(speed,4.)
+                    speed=min(speed,kerb_speed(self.response.heave) if sprint else 4.)
             if edge<0:
                 reason='edge'
                 break
@@ -1227,7 +1312,10 @@ class Planner:
             if ds<.01:
                 continue
             # Time of flight with a bounded acceleration and curve speed.
-            cap=min(target,self.corner_entry*sqrt(self.lateral/max(.0001,abs(k))))
+            budget=self.lateral
+            if turn and abs(r.k[j])>=.015 and k*r.k[j]>0 and edge>=.8 and hi-lo>=7:
+                budget=turn
+            cap=min(target,self.corner_entry*sqrt(budget/max(.0001,abs(k))))
             # On a measured, continuous strip grade alone is not an obstacle.
             # Retain measured support, convex crest, curvature and body sweeps.
             if j<=self.c.ramp and not sprint:
@@ -1281,7 +1369,7 @@ class Planner:
         if previous==self.c.end:
             reason='goal'
         room=max(0,dist-(.8 if reason in ('body','goal') else self.half+.3))
-        lateral=min(6.6,abs(r.k[i])*s.planar**2)
+        lateral=min(turn or 6.6,abs(r.k[i])*s.planar**2)
         brake=min(self.brake,sqrt(8**2-lateral**2))
         limit=speed_limit(room,0,brake,self.power,self.lag)
         speed=min(speed,limit)
@@ -1603,12 +1691,90 @@ class Planner:
                 continue
             meet=gap/(o.limit-speed)
             distance=meet*o.limit
-            if (meet>horizon or distance+2*self.half>o.room or
+            if (meet>horizon or
                     hasattr(r,'junction') and r.junction[i]<distance+2*o.limit or
                     not self.return_reserved(s,i,0.,curve)):
                 continue
+            if distance+2*self.half>o.room:
+                # The eventual overlap is still beyond sight. Only set up
+                # the shift if its entire transition AND a delayed stop fit
+                # on this measured flank. Reassess from scratch next scan.
+                if not self.pass_setup(s,i,e,o,lead,distance):
+                    continue
             candidates.append(o)
         return min(candidates,key=lambda o:o.cost,default=None)
+
+    def pass_setup(self,s,i,e,option,lead,distance):
+        r,w=self.c.road,self.c.world
+        gap,v=lead
+        c=option.curve
+        side=1 if c.goal>0 else -1
+        if (not self.sprint_car or not hasattr(r,'deck') or self.c.transient
+                or self.threats or self.waiting or self.resume_pass or self.flank_side
+                or self.merge_intent or self.reservations or len(w.tracks)!=1
+                or s.planar<18 or s.planar-v<6 or gap<35
+                or w.gaps[side]<2 or option.exposure or option.graze_m
+                or option.room<max(78,stopping(s.planar,.085,self.lag,self.brake,self.power)+4)
+                or c.start+c.delay+c.length+self.half+3>i+option.room
+                or abs(c.goal)>4 or abs(e)>.5 and e*c.goal<0):
+            return False
+        a=next(iter(w.tracks.values()))
+        if (not a.ordinary_car or a.stamp!=w.stamp or abs(a.turn_rate)>.045
+                or abs((a.velocity/r.f[i]).imag)>.65):
+            return False
+        # Beyond the sensor horizon require a straight, unsplit route
+        # through the expected pass and return. No opposing-lane setup.
+        span=int(distance+2.3*option.limit+2*self.half)+1
+        exits=getattr(r,'split',{}).get(side)
+        return (self.c.end-i>span and hasattr(r,'junction') and r.junction[i]>span
+                and (not exits or exits[i]>span)
+                and not any(i-6<=j<=i+span for j in getattr(r,'opposing',{}).get(side,()))
+                and max(map(abs,r.k[i:i+span+1]))<.004)
+
+    def continue_shift(self,s,i,e,feasible):
+        """Keep a rolling overtake through the lag before the wheels turn.
+
+        Re-fitting every sweep resets the quintic delay. Require the actual
+        original curve to win a new body sweep, a stop and a return check.
+        The normal rear reservation still starts at measured proximity.
+        """
+        if (not self.sprint_car or not self.best or self.best.reason!='range'
+                or self.waiting or self.threats or self.resume_pass or self.c.transient
+                or self.c.crests or self.c.parking or self.tight_approach):
+            return
+        old=self.best.curve
+        if (old.rejoin or not 2.8<abs(old.goal)<=4.8 or abs(old.initial)>1.5
+                or not 0<=i-old.start<old.length+old.delay or abs(e-old.offset(i))>.55
+                or self.c.end-i<105 or not 6<=s.planar<=28):
+            return
+        r,w=self.c.road,self.c.world
+        if (not hasattr(r,'deck') or not 0<=s.t-w.stamp<=.14
+                or not 0<=s.seq-w.seq<=4 or s.air or abs(s.fz)>.06):
+            return
+        keep=next((o for o in feasible if o.curve==old and o.reason=='range'
+                   and o.exposure<1 and o.width>=6 and o.room>=55 and not o.graze_m
+                   and o.limit>=s.planar and o.cost<float('inf')),None)
+        if not keep or not self.return_reserved(s,i,0.,old):
+            return
+        lead=None
+        for key,a in w.tracks.items():
+            if self.seated(s,key,a) or self.remote_track(s,i,key,a):
+                continue
+            if (key not in w.observed or a.pedestrian or a.police or a.pursuing
+                    or not a.ordinary_car or a.stamp!=w.stamp or abs(a.turn_rate)>.08):
+                return
+            q=(a.pos-r.p[i])/r.f[i]
+            u=a.velocity/r.f[i]
+            if (abs(a.height-r.deck[i]-.42)>1.8 or (a.heading/r.f[i]).real<.965
+                    or abs(u.imag)>.65 or u.real<0 or a.error>.4):
+                return
+            if 12<q.real<62 and abs(q.imag)<1.7 and 1<u.real<min(16,s.planar+1):
+                if lead is None or q.real<lead[0]:
+                    lead=q.real,u.real
+            elif -12<q.real<65 and q.imag*old.goal>0:
+                return
+        if lead and keep.limit>=lead[1]+4 and self.rolling_space(s,i,keep,*lead):
+            return keep
 
     def moving_pass(self,s,i,feasible):
         # Straight progress saturates at the braking horizon, even when
@@ -1618,7 +1784,7 @@ class Planner:
         road,w=self.c.road,self.c.world
         if self.race and self.wide>=1:
             e=((complex(s.x,s.y)-road.p[i])/road.f[i]).imag
-            take=self.passing_line(s,i,e,feasible)
+            take=self.continue_shift(s,i,e,feasible) or self.passing_line(s,i,e,feasible)
             if take:
                 feasible[:]=[take]
                 return
@@ -1801,9 +1967,16 @@ class Planner:
                 max(map(abs,r.k[i:i+22]))>.004 or c.transient or
                 any(abs(q-p)<22 for q,_,_ in c.hits.values()) or
                 not 0<=s.t-w.stamp<=.13 or not 0<=s.seq-w.seq<=4 or
-                len(w.tracks)!=1 or not choices or max(o.room for o in choices)>1.):
+                not w.tracks or not choices or max(o.room for o in choices)>1.):
             return fallback
-        key,a=next(iter(w.tracks.items()))
+        # A distant receding civilian should not disable the contact exit.
+        # Keep bystanders in both projected sweeps and in the final check.
+        candidates=[(k,a) for k,a in w.tracks.items()
+                    if a.pedestrian or a.police or not a.ordinary_car
+                    or not self.remote_track(s,i,k,a)]
+        if len(candidates)!=1:
+            return fallback
+        key,a=candidates[0]
         q=(a.pos-p)/f
         if (key not in w.observed or not a.ordinary_car or a.police or a.pedestrian
                 or a.stamp!=w.stamp or a.still_s<2.2 or a.velocity or a.error>.04
@@ -1842,7 +2015,7 @@ class Planner:
             trial.c=copy(c)
             trial.c.crests=c.crests.copy()
             trial.c.world=copy(w)
-            trial.c.world.tracks={key:replace(a,pos=a.pos+1.5*f)}
+            trial.c.world.tracks={**w.tracks,key:replace(a,pos=a.pos+1.5*f)}
             end=p+max(.25,q.real-4.8)*f
             shifted=list(objects(trial.c,s))
             if contact(end,end-3*f,f,s.z,0,2,shifted,2.85,1.4)[0]:
@@ -1855,7 +2028,7 @@ class Planner:
         # the road and all static returns, with no clearance discounts.
         static=copy(c)
         static.world=copy(w)
-        static.world.tracks={}
+        static.world.tracks={k:b for k,b in w.tracks.items() if k!=key}
         env=nearby(r,i,bands[-1][0],list(objects(static,s)))
         path=self.assess(s,i,e,Curve(i,e,0.,e,14.,0.),bands,env)
         if path.room<14 or path.limit<1.:
@@ -2461,6 +2634,27 @@ class Planner:
                 else:
                     opt.cost+=3*abs(curve.offset(road.end-2)-site)
             choices.append(opt)
+            # This is a new body sweep, including live traffic. Defer only
+            # discretionary shifts during established straight braking.
+            # Leave the normal speed, collision and final steering gates in place.
+            if (self.sprint_car and getattr(s,'dt',0)>=.060 and tracks
+                    and not (self.c.hits or self.c.transient or self.c.crests or self.waiting
+                             or self.resume_pass or self.reservations or self.flank_side
+                             or self.threats or self.merge_intent or release or queued or late
+                             or self.tight_approach) and site is None
+                    and abs(e-curve.offset(i))<.25 and abs(heading)<.025
+                    and defer_pass(s,opt,self.best,self.c.world,i,road)):
+                break
+            # A fresh actor-free scan can leave too little time to rank
+            # optional lane changes. Keep all normal downstream vetoes and
+            # use only the just-assessed trajectory. No command is reused.
+            if (self.sprint_car and getattr(s,"dt",0)>=.05 and not tracks and not any(bodies.values()) and not self.c.transient
+                    and not self.waiting and not self.resume_pass and not self.threats
+                    and not self.merge_intent and not release and not queued and not late
+                    and site is None and not self.tight_approach and not self.c.crests
+                    and abs(e-curve.offset(i))<.45 and abs(heading)<.04
+                    and defer_alternatives(s,opt,self.best,self.lag,self.brake,self.power)):
+                break
             # A centred, unimpeded full-speed line already attains the
             # progress/speed bounds. Don't spend an input lease evaluating
             # two transition lengths on every flank with nothing to pass.
@@ -2628,7 +2822,10 @@ class Planner:
                 self.c.refine=True
                 self.c.pinched=i
             best.limit=0.
-            best.reason='body'
+            # An empty stretch of road can pinch against a divider too.
+            # Keep its edge label and obtain the same measured return.
+            if self.c.world.tracks:
+                best.reason='body'
         # A new section can invalidate a pass before we leave the
         # original lane. Carry approach braking room during initial
         # displacement. This extra cap cannot lift an existing stop.

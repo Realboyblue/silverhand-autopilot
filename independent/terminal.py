@@ -1,6 +1,6 @@
 """Rolling, lane-aligned stop evidence. A pin projection is never an arrival."""
 from dataclasses import dataclass
-from math import cos, sin, hypot, ceil, floor
+from math import cos, sin, hypot, ceil, floor, isfinite
 from cmath import phase
 from lattice import contact, objects
 
@@ -126,6 +126,51 @@ def measured_support(c,s,local,grade):
     return spans
 
 
+def corroborated(c, s, local, grade):
+    """Return connected intervals for an already stationary car only."""
+    if s.planar>=.14 or s.air or not all(map(isfinite,(grade,s.z,s.t,local.real))):
+        return {}
+    spans=measured_support(c,s,local,grade)
+    if not spans:
+        return {}
+    h=s.z-.42-grade*local.real
+    deck=c.road.deck[-1]
+
+    def centre(row):
+        return row.ground[8*len(row.ground)//18][0]
+
+    # A broad lateral band still needs longitudinal agreement. In
+    # particular, the generic 45 cm search radius can span a step.
+    for j in list(spans):
+        if not abs(centre(c.terminal[j])-h-grade*j)<=.16:
+            del spans[j]
+    if not all(j in spans for j in (floor(local.real),ceil(local.real))):
+        return {}
+
+    def strip(j):
+        row=c.terminal.get(j)
+        if (not row or len(row.ground) not in (18,36)
+                or not 0<=s.t-row.stamp<=.72):
+            return
+        estimated=h+grade*j
+        mapped=deck+grade*j
+        z=centre(row)
+        if not (abs(z-mapped)<=.075 and abs(z-estimated)<=.075):
+            return
+        choices=[(lo,hi) for lo,hi,_ in row.intervals(estimated,.45,0,mapped)
+                 if lo<=0<=hi and hi-lo>=4]
+        if len(choices)==1:
+            return choices[0]
+
+    for j in range(-7,8):
+        if j in spans:
+            continue
+        band=[strip(k) for k in range(j-1,j+2)]
+        if all(band) and min(b[1] for b in band)-max(b[0] for b in band)>=4:
+            spans[j]=band[1]
+    return spans
+
+
 def departing_traffic(c,s,p,axis):
     """Only an observed, receding car and its verified passengers can
     clear the 25 m terminal exclusion. Keep the entire close field and
@@ -191,6 +236,11 @@ def uphill_room(c,s):
     return room
 
 
+def stationary_support(proof):
+    """A paired lane also needs continuous measured ground through to the pin."""
+    return proof['support'] and proof['clear'] and proof.get('same_deck',True)
+
+
 def evidence(c, s, first, waiting):
     """Called only after measured rest. No approval from a projection alone."""
     r = c.road
@@ -200,7 +250,11 @@ def evidence(c, s, first, waiting):
     pin = (r.goal-r.p[-1])/f
     heading = phase(complex(s.fx,s.fy)/f)
     grade = (r.deck[-1]-r.deck[-7])/6
-    spans = measured_support(c,s,local,grade)
+    # Only a direct parked Full Send car may use a separately measured
+    # upper strip. Keep rolling, parallel and access checks independent.
+    direct=(getattr(c,'full_send_car',False) and not getattr(r,'stop_bound',None)
+            and not getattr(r,'kerb_bound',None) and not getattr(r,'access',False))
+    spans = (corroborated if direct else measured_support)(c,s,local,grade)
     site = nearest(spans,pin)
     bounds = window(spans,local.real,heading)
     miss = abs(r.goal-pos)

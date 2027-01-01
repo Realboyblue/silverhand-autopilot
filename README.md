@@ -1,12 +1,20 @@
 # Silverhand Autopilot
 
-[Watch one stock Hoon trip with a test-only controller startup](https://youtu.be/LYhmgNIojNY) · [Screenshots on Nexus](https://www.nexusmods.com/cyberpunk2077/mods/42838?tab=images) · [Tagged build and checksums](https://github.com/Realboyblue/silverhand-autopilot/releases/tag/v1.0.0-alpha.7)
+[Watch one stock Hoon trip with a test-only controller startup](https://youtu.be/LYhmgNIojNY) · [Screenshots on Nexus](https://www.nexusmods.com/cyberpunk2077/mods/42838?tab=images) · [Alpha 8 release](https://github.com/Realboyblue/silverhand-autopilot/releases/tag/v1.0.0-alpha.8)
 
-**1.0.0-alpha.7 · Experimental Linux / Proton alpha for Cyberpunk 2077**
+**1.0.0-alpha.8 · Experimental Linux / Proton alpha for Cyberpunk 2077**
 
 Choose a street destination or tour without a pin. SilverhandAutopilot handles steering, throttle, braking, passing and recovery on supported cars and motorcycles. The game side observes the vehicle and road. A Python host plans a route and sends time-limited virtual gamepad commands. No other Silverhand product is required.
 
 **Stay ready to hold Space and take control.** A focus change, manual key, stalled observer or controller failure can release the vehicle in motion or on a slope. Heavy traffic, stacked roads, low grip and ambiguous pins can strand the planner. Full Send can use opposing lanes and shoulders, and may accept light side contact. Keep a backup and use an isolated test profile.
+
+## Driving with Street
+
+Stock handling is still the simplest way to start. To try Street, install [Silverhand Vehicle Dynamics](https://www.nexusmods.com/cyberpunk2077/mods/43006) **0.5.0 beta 2**, leave its profile on Street and take the Type-66 Hoon. Remove Performance Handling and any other controller or force mod from this profile. Check that the game build matches the Vehicle Dynamics guide.
+
+Johnny chooses a line, steers and uses the pedals through the virtual gamepad. Street handles the driving forces. Native AutoDrive must stay off. There is no added power or grip for the driver. If Street cannot confirm the car and its controls, stop and check the installation. To return to stock, park, quit, and remove both parts of Vehicle Dynamics as described in its guide.
+
+If the game briefly stalls, the driver releases its inputs. It can continue only after checking the same destination, car and fresh control data. If it disengages, hold Space and restart the trip when safe. Beta 1 cannot confirm a reset after a long frame. Do not use it for automatic recovery. Course practice bindings are for development and are not required for navigation.
 
 ## Help build the driver
 
@@ -20,7 +28,7 @@ Forks, improvements and alternative implementations are welcome. The [MIT licens
 
 **Related Nexus mods** · [Johnny Takes the Wheel](https://www.nexusmods.com/cyberpunk2077/mods/42418) · [Who's Driving?](https://www.nexusmods.com/cyberpunk2077/mods/42823) · [Johnny Personality](https://www.nexusmods.com/cyberpunk2077/mods/42825) · [Performance Handling](https://www.nexusmods.com/cyberpunk2077/mods/42826)
 
-The original controller must stay disabled in an Autopilot test profile. The other three mods are optional.
+The original controller must stay disabled in an Autopilot test profile. The other three mods are optional. Keep Performance Handling disabled when using Street.
 
 ## Requirements
 
@@ -35,8 +43,11 @@ The original controller must stay disabled in an Autopilot test profile. The oth
 2. Copy the staged `bin` tree to the test game root. The only installed game file should be `bin/x64/plugins/cyber_engine_tweaks/mods/SilverhandAutopilot/init.lua`. Keep the staged `SilverhandAutopilot` folder outside the game. It contains the Linux host.
 3. In the host folder, copy `host.example.toml` to `host.local.toml`. Set `game`, `lanes` and `work`. Paths are relative to the config file. Pick a fresh private work directory. The launcher creates it with mode 0700. Optional `settings` points to the test profile's UserSettings.json for the Q camera exception.
 4. Run `python3 -B launch.py check`. This reads the graph and checks the installation path. It leaves the input device alone.
-5. Start the game normally in the test profile. Bind **Autopilot | Start / Stop** and **Autopilot | Precision / Johnny / Full Send** in CET, for example to `]` and `[`. Bind the cornering toggle if wanted. Close the overlay. Find the current game window ID using `xwininfo` and click the game window. In the host folder run `python3 -B launch.py run --window 0x12345` with your actual ID. Wait for **neutral** and **ready**. Keep this terminal open.
-6. For a nested Xephyr game, set `nested_display` and `nested_auth`, launch from the outer display, and pass both `--window INNER_ID` and `--outer-window OUTER_ID`. Both windows must keep focus. The launcher never starts Steam, copies saves or changes key bindings.
+5. **Before starting Cyberpunk**, run `python3 -B standby.py` in that folder. Wait for the neutral controller message, then start the game. This gives Proton a chance to find the virtual gamepad at startup. You have ten minutes to finish connecting. Keep the terminal open and use just one controller host.
+6. Bind **Autopilot | Start / Stop** and **Autopilot | Precision / Johnny / Full Send** in CET, for example to `]` and `[`. Close the overlay. Sit in a supported car, park on level ground and leave native AutoDrive off.
+7. Run `xwininfo` in another terminal and click the game window. Enter its numeric window ID at the standby prompt. For a nested Xephyr game, configure both nested settings first and enter the inner game ID followed by a space and the outer Xephyr ID. Wait for **ready**, then return to the game. Keep both windows focused while driving.
+
+The older `launch.py run --window ID` method starts after the game. Some Proton setups ignore controllers connected that late. If the car stays parked or a second trip fails to engage, hold Space, check the ride is off, then park and close the host and game before retrying with standby. Never start a second host to force engagement. A refusal to start is a failed trip request, even if the previous trip ended successfully.
 
 ## Ride and release
 
@@ -80,9 +91,9 @@ Install only the features you want. Keep one driving controller and one handling
 | [Who's Driving?](https://www.nexusmods.com/cyberpunk2077/mods/42823) | Driver appearance and seating | Optional. Use one camera and seat replacement. |
 | [Johnny Personality](https://www.nexusmods.com/cyberpunk2077/mods/42825) | Trip dialogue | Optional. Works with native AutoDrive. |
 | [Performance Handling](https://www.nexusmods.com/cyberpunk2077/mods/42826) | Assists native handling | Choose this or Vehicle Dynamics. |
-| [Vehicle Dynamics](https://www.nexusmods.com/cyberpunk2077/mods/43006) · [source](https://github.com/Realboyblue/silverhand-vehicle-dynamics) | Jolt hybrid beta for five player cars | For manual driving. Remove Performance Handling and other force writers first. |
-| [Autonomous Driver](https://www.nexusmods.com/cyberpunk2077/mods/42838) | Experimental Linux/Proton route planning and control | Start with stock handling. Performance Handling is optional. Keep the public driver separate from Vehicle Dynamics. Only a private pair has been tested. |
-| Night City Proving Grounds | Standalone driving and test course | In development for stock driving. No Silverhand controller required. |
+| [Vehicle Dynamics](https://www.nexusmods.com/cyberpunk2077/mods/43006) · [source](https://github.com/Realboyblue/silverhand-vehicle-dynamics) | Jolt hybrid beta for five player cars | Remove Performance Handling and other force writers first. |
+| [Autonomous Driver](https://www.nexusmods.com/cyberpunk2077/mods/42838) | Experimental Linux/Proton route planning and control | Start with stock handling. For supervised Street driving use Alpha 8 with Vehicle Dynamics Beta 2 in the Hoon. Keep older versions separate. |
+| [Breakwater](https://www.nexusmods.com/cyberpunk2077/mods/43054) | Offshore circuit | Standalone. Stock cars welcome. |
 | [Original Johnny Takes the Wheel](https://www.nexusmods.com/cyberpunk2077/mods/42418) | Legacy combined release | Keep it in a separate profile. |
 | Night City Traffic Intelligence | Ambient traffic research | Deferred. No dependency. |
 

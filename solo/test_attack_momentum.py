@@ -39,6 +39,18 @@ class Momentum(unittest.TestCase):
             self.assertEqual(flat_steer(side*.8,-side*.03,-side*1.2),side*.8)
             self.assertLess(side*flat_steer(side*.8,-side*.26,-side*1.2),0)
 
+    def test_old_ground_or_a_static_hit_veto_blind_coasting(self):
+        for stale,hit in ((True,False),(False,True)):
+            h=test_horizon.Horizon()
+            s,p,_=h.sample(speed=37,bike=False,velocity=24)
+            p.last=replace(s,gear=4)
+            p.planner.best=replace(h.check(s,p),age=.34 if stale else 0.)
+            if hit:
+                p.c.hits[1]=(30+0j,s.t,s.z)
+            frame=replace(p.last,t=s.t+.14,seq=s.seq+1)
+            p.invalidate(frame)
+            self.assertGreater(p.resense(frame,0,0)[2],0)
+
     def test_short_hitch_can_only_coast_and_cannot_renew_itself(self):
         h=test_horizon.Horizon()
         s,p,_=h.sample(speed=37,bike=False,velocity=18)

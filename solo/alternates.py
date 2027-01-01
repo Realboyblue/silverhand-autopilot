@@ -187,3 +187,183 @@ def tight_routes(net,s,speed,avoid=(),budget=1800):
             yield road,dict(corner_line=1,opposing=head_on,parts=parts,junctions=turns,
                             splits=splits,pin=[s.gx,s.gy,s.gz],cost=cost,miss=miss,rank=rank,
                             fillet=[i,radius,inset],runway=runway,geometry=[[p.real,p.imag,z,k] for p,z,k in geom])
+
+
+def short_exit(lane,target,leave,enter):
+    """Check a sub-metre final tangent against the measured approaches."""
+    if (not lane.flags&32 or target.flags&(32|128|512) or lane.flags&(128|512)
+            or lane.id not in target.incoming or min(lane.width,target.width)<4.5
+            or lane.length<12 or target.length<24 or abs(leave-lane.length)>.01
+            or abs(enter)>.01 or lane.length-lane.s[-2]>1):
+        return False
+    p,h,f=lane.at(lane.length)
+    q,z,g=target.at(0)
+    if (abs(p-q)>.45 or abs(h-z)>.15 or not .65<abs(phase(g/f))<1.1
+            or ((q-p)/g).real<-.05):
+        return False
+    # Reject a true kink, an opposing link or a split deck. The local
+    # bearing must converge towards the departure bearing on both scales.
+    for d,limit in ((5,.22),(10,.12)):
+        a,u,_=lane.at(lane.length-d)
+        b,v,_=target.at(d)
+        if (min(abs(p-a),abs(b-q))<.94*d or abs(u-v)>.18*d
+                or max(abs(phase((p-a)/g)),abs(phase((b-q)/g)))>limit):
+            return False
+    return True
+
+
+class _JoinDeck(Scene):
+    """A local graph projection only. Never used for measured returns.
+
+    A pinched final polygon on a turning connector can have a near-vertical
+    triangle even on a shallow centreline. Exclude only such triangles, and
+    only after proving a second, continuous footprint on the same exit.
+    """
+    def __init__(self,net,source,target):
+        super().__init__(net)
+        self.source=source
+        self.target=target
+        self.axis=target.at(0)[2]
+        self.folded=set()
+        if not source.polygon or len(source.polygon)!=2*len(source.p):
+            return
+        for i in range(max(0,len(source.p)-3),len(source.p)-1):
+            if abs(source.z[i+1]-source.z[i])>.12*abs(source.p[i+1]-source.p[i]):
+                continue
+            for triangle in Scene.triangles(source,i):
+                x,y,u,v,a,b,_,_,gx,gy=triangle
+                if gx*gx+gy*gy<1/.89**2-1:
+                    continue
+                det=u*b-v*a
+                p=complex(x,y)
+                vertices=(p,p+complex(b,-a)/det,p+complex(-v,u)/det)
+                if all(abs(self.local(q).real)<3 for q in vertices):
+                    self.folded.add(triangle)
+
+    def local(self,p):
+        return (p-self.source.p[-1])/self.axis
+
+    def triangles(self,lane,i):
+        for tri in Scene.triangles(lane,i):
+            if lane is not self.source or tri not in self.folded:
+                yield tri
+
+    def band(self,lane,i,lo,hi):
+        """Intersect both lateral bounds with the actual entry and exit caps."""
+        if not lane.polygon or len(lane.polygon)!=2*len(lane.p):
+            return
+        faces=list(Scene.triangles(lane,i))
+        if (len(faces)!=2 or any(gx*gx+gy*gy>.18**2 for *_,gx,gy in faces)
+                or any(u*b>=v*a for _,_,u,v,a,b,*_ in faces)):
+            return
+        edges=[]
+        for j in (i,i+1):
+            a,b=(self.local(complex(*lane.polygon[k])) for k in (-1-j,j))
+            if not a.imag<=lo<hi<=b.imag or abs((b-a).real)>.2*(b-a).imag:
+                return
+            edges.append([a.real+(y-a.imag)*(b-a).real/(b-a).imag for y in (lo,hi)])
+        return edges
+
+    def covers(self,road):
+        if not self.folded:
+            return True
+        # Enclose every swept corner between each pair of samples. The
+        # circular arc departs from its chord by r * (1 - cos(angle/2)).
+        # Include the full sensor width even between wheel tracks.
+        lo,hi=0.,0.
+        for j in range(road.end):
+            a,b=self.local(road.p[j]),self.local(road.p[j+1])
+            if min(a.real,b.real)>6 or max(a.real,b.real)<-6:
+                continue
+            if min(abs(a),abs(b))>9:
+                continue
+            f,g=road.f[j],road.f[j+1]
+            margin=3*(1-cos(.5*phase(g/f)))
+            for p,h in ((a,f/self.axis),(b,g/self.axis)):
+                width=2.5*abs(h.imag)+1.6*abs(h.real)+margin
+                lo,hi=min(lo,p.imag-width),max(hi,p.imag+width)
+        # The two caps are linear across this band. Overlap on both
+        # sides proves there is no crack anywhere between them.
+        end=self.band(self.target,0,lo,hi)
+        if (not end or min(end[1])<3 or max(map(abs,end[0]))>1
+                or self.source.group in (0,65535,None)):
+            return False
+        for enter,key,leave in self.net.prev[self.target.id]:
+            lane=self.net.lanes[key]
+            if (lane is self.source or lane.group!=self.source.group or not lane.flags&32
+                    or lane.flags&(128|512) or enter>.01 or lane.length-leave>.01
+                    or abs(lane.z[-1]-self.target.z[0])>.1
+                    or (lane.at(lane.length)[2]/self.axis).real<.98
+                    or abs(lane.at(lane.length-3)[1]-self.source.at(self.source.length-3)[1])>.2):
+                continue
+            start=self.band(lane,len(lane.p)-2,lo,hi)
+            if start and max(start[0])<=-3 and all(0<=a-b<=.15 for a,b in zip(start[1],end[0])):
+                return True
+        return False
+
+
+def connected_exit(net,s,result):
+    """One explicitly linked, tangent-rejected exit on a long detour.
+
+    A local graph view admits the link for a single search only. Retain
+    the selected destination segment, fit the body through the join and
+    pass the geometry to the normal live road and traffic planner.
+    """
+    from copy import copy
+    from routes import alternatives,corner_line,conform,opposing
+    road,plan=result
+    if (s.planar>=.14 or plan['access'] or plan['stop_bound'] is not None
+            or plan['kerb_bound'] is not None):
+        return
+    view=copy(net)
+    view.next=net.next.copy()
+    view.prev=net.prev.copy()
+    joins=set()
+    for lane in net.lanes.values():
+        if not lane.flags&32 or lane.length-lane.s[-2]>1:
+            continue
+        for k,_,sharp,end,start in lane.exits:
+            if sharp or k not in net.lanes or any(b==k for _,b,_ in net.next.get(lane.id,())):
+                continue
+            if short_exit(lane,net.lanes[k],end,start):
+                joins.add((lane.id,k))
+                view.next[lane.id]=[*view.next.get(lane.id,()),(lane.length,k,0.)]
+                view.prev[k]=[*view.prev.get(k,()),(0.,lane.id,lane.length)]
+    if not joins:
+        return
+    shorter=next(alternatives(view,s,37,budget=min(1800,road.end-500),retry=False),None)
+    if not shorter:
+        return
+    _,meta=shorter
+    parts=meta['parts']
+    changed=[(a[0],b[0]) for a,b in zip(parts,parts[1:]) if (a[0],b[0]) in joins]
+    if (len(changed)!=1 or meta['access'] or meta['stop_bound'] is not None
+            or meta['kerb_bound'] is not None or meta['miss']>plan['miss']+.05
+            or parts[-1]!=plan['parts'][-1]):
+        return
+    source,target=changed[0]
+    pivot=net.lanes[source].p[-1]
+    axis=net.lanes[target].at(0)[2]
+    scene=_JoinDeck(net,net.lanes[source],net.lanes[target])
+    geometry=dense(list(view.geometry(parts)))
+    for shift in (0.,.4,-.4):
+        def offset(p,key):
+            if key not in (source,target):
+                return p
+            u=min(1.,max(0.,(abs(p-pivot)-4)/8))
+            return p+1j*axis*shift*(1-u**3*(10+u*(6*u-15)))
+        geom=[(offset(p,i),z,i) for p,z,i in geometry]
+        try:
+            r=reference(geom,road.goal,37,meta['junctions'],meta['splits'])
+            corner_line(r,37,meta['alignment'])
+            fitted=conform(r,37,geom)
+            r.project(complex(s.x,s.y),complex(s.fx,s.fy),0)
+        except ValueError:
+            continue
+        j=min(range(r.end),key=lambda i:abs(r.p[i]-pivot))
+        if (r.end+500>=road.end or j<20 or j+20>=r.end or
+                not scene.covers(r) or not supported(view,scene,r,j-6,12)):
+            continue
+        r.stop_bound=r.kerb_bound=None
+        return r,dict(meta,geometry=[[p.real,p.imag,z,i] for p,z,i in geom],
+                      conform=int(fitted),opposing=opposing(net,r))

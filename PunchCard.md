@@ -1,5 +1,12 @@
 # Silverhand Autopilot acceptance ledger
 
+## Alpha 8
+
+- [x] Use the Hoon with Street, Vehicle Dynamics 0.5.0 Beta 2 and native AutoDrive off. Keep stock available without Vehicle Dynamics.
+- [x] Confirm immediate keyboard takeover using an automated Space press during a supervised drive. Retain clean removal and rollback to Alpha 7 with the original host.
+- [x] Check brief stall recovery in gameplay. One 5.29 km ride arrived after two pauses. Another car trip stopped 3.74 m from the destination and failed the arrival test.
+- [ ] Investigate requests that do not engage after an arrival. Keep shorter and longer routes in the sample. Require nine unfamiliar arrivals out of ten on a single version before calling it stable.
+
 ## Public alpha.7
 
 - [x] Published [Silverhand Autonomous Driver](https://www.nexusmods.com/cyberpunk2077/mods/42838) separately with the tested alpha.7 runtime, MIT license, setup limits, takeover and sanitized reporting instructions. 460 disarmed tests passed. All 26 runtime and example config entries matched the private evaluation.

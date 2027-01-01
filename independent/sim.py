@@ -8,7 +8,7 @@ from corridor import Row
 from traffic import Actor
 
 
-def simulate(actors=(),edge=None,delay=.27,seconds=23,show=False,road=None,pose=None):
+def simulate(actors=(),edge=None,delay=.27,seconds=23,show=False,road=None,pose=None,plant=None):
     road=road or Path([0j,145+0j],24)
     pilot=Pilot(road,road.end,24)
     c=pilot.c
@@ -38,13 +38,19 @@ def simulate(actors=(),edge=None,delay=.27,seconds=23,show=False,road=None,pose=
     for seq in range(1,round(seconds/dt)):
         t+=dt
         steer,gas,brake,hand=cmds.popleft()
-        v=max(0,v+dt*(7*gas-10*brake-6*hand-.012*v))
+        if plant is None:
+            v=max(0,v+dt*(7*gas-10*brake-6*hand-.012*v))
+            k=-math.copysign((max(0,abs(steer)-.36)/.64)**(1/.55)*min(.2,.216-.003*v),steer)
+            f*=complex(math.cos(k*v*dt),math.sin(k*v*dt))
+            vel=v*f
+        else:
+            f,vel=plant(f,dt,steer,gas,brake,hand)
+            v=abs(vel)
         peak=max(peak,v)
-        k=-math.copysign((max(0,abs(steer)-.36)/.64)**(1/.55)*min(.2,.216-.003*v),steer)
-        f*=complex(math.cos(k*v*dt),math.sin(k*v*dt))
-        pos+=v*dt*f
+        pos+=vel*dt
         s=SimpleNamespace(seq=seq,t=t,x=pos.real,y=pos.imag,z=.42,fx=f.real,fy=f.imag,
-                          fz=0,planar=v,speed=v,vx=v*f.real,vy=v*f.imag,brake=brake,dt=dt,gz=0)
+                          fz=0,planar=v,speed=(vel/f).real,vx=vel.real,vy=vel.imag,brake=brake,dt=dt,gz=0,
+                          centered=int(abs(steer)<.05),mass=1800,gas=gas,air=0,hp=100,assist=0)
         for q,u in actors:
             local=(q+u*t-pos)/f
             clearance=min(clearance,max(abs(local.real)-5.4,abs(local.imag)-2.31))

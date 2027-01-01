@@ -14,7 +14,7 @@ import traceback
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'independent'))
 from drive import state, State, identity, read_frame, Stop
 from terminal_brake import parked as parked_at_goal
-from transport import FRAME, SOCKET, TRIP_FIELDS, require_destination, StaleFrame, NEUTRAL_AFTER, LEASE_LIMIT
+from transport import timing, FRAME, SOCKET, TRIP_FIELDS, require_destination, rolling_pose, StaleFrame, NEUTRAL_AFTER, LEASE_LIMIT
 from network import Network
 from routes import select, link_merges
 from pilot import Pilot
@@ -66,11 +66,17 @@ class Controller:
                 return True
         return False
 
-    def submit(self,seq,stamp,values,park=False,*,survey=False):
+    def submit(self,seq,stamp,values,park=False,*,survey=False,slide=False):
         if survey and (park or any(values)):
             raise ValueError('recovery observation must be neutral')
         packet=f'{seq} {stamp} {" ".join(map(str,values))} {self.generation}'
+        if slide:
+            if park or survey or values[1:]!=(1.,0,1):
+                raise ValueError('invalid powered turn')
+            packet+=' slide'
         self.sock.sendall((packet+(' park' if park else ' survey' if survey else '')).encode())
+        if timing:
+            timing("submit",seq,self.generation,*values,int(survey),int(park))
         return not park or self.poll(seq)
 
     def __exit__(self,*exc):
@@ -88,7 +94,7 @@ class Recorder:
     def poll(self):
         pass
 
-    def submit(self,seq,stamp,values,park=False,*,survey=False):
+    def submit(self,seq,stamp,values,park=False,*,survey=False,slide=False):
         self.frames.append((seq,stamp,values))
         return True
 
@@ -145,16 +151,74 @@ def capture_file(name,suffix='',sync=False):
                 buffering=1 if sync else -1)
 
 
+class MovingStart(ValueError):
+    """The current pose no longer admits a forward handoff."""
+
+
+def rolling_position(first,s,pilot):
+    """Localize only along the contiguous beginning of the selected road."""
+    if (identity(s)!=identity(first) or s.seq<first.seq or s.hp<first.hp
+            or not 0<=s.t-first.t<=2.
+            or not rolling_pose(s.vx,s.vy,s.fx,s.fy,s.air,s.dt)):
+        raise MovingStart('moving start invalidated')
+    elapsed=s.t-first.t
+    reach=max(first.planar,s.planar)*elapsed+3*elapsed**2+1.
+    p=complex(s.x,s.y)
+    if abs(p-complex(first.x,first.y))>reach:
+        raise MovingStart('vehicle moved beyond preview')
+    r=pilot.road
+    # A nearby ramp or the return leg of a hairpin cannot stand in for
+    # progress on this road. Keep the station near the travel estimate.
+    estimate=round((first.planar+s.planar)*.5*elapsed)
+    start=max(0,estimate-6)
+    end=min(pilot.end,estimate+8)
+    if start>end:
+        raise MovingStart('passed end of route')
+    i=min(range(start,end+1),key=lambda j:abs(r.p[j]-p))
+    local=(p-r.p[i])/r.f[i]
+    if (abs(local.real)>1.5 or abs(local.imag)>2.4
+            or (complex(s.fx,s.fy)/r.f[i]).real<.94
+            or abs(s.z-.42-r.deck[i])>1.25 or pilot.end-i<stopping(s.planar)+3):
+        raise MovingStart('no aligned forward runout')
+    return i
+
+
+def observe_start(req,first,pilot):
+    """Measure the road while coasting. No controller is connected yet."""
+    deadline=time.monotonic()+.55
+    seen=None
+    while time.monotonic()<deadline:
+        if REQUEST.read_text().split()!=req or Path('cancel').exists() or Path('alert').exists():
+            return False
+        raw=read_frame(live=True)
+        if not raw or raw[0]==seen:
+            time.sleep(.002)
+            continue
+        seen=raw[0]
+        s=state(raw)
+        i=rolling_position(first,s,pilot)
+        pilot.c.request_survey(s,i)
+        try:
+            sample=FRAME.with_name('road').read_text()
+        except FileNotFoundError:
+            continue
+        if pilot.c.accept(s,sample) and pilot.c.rows:
+            return True
+    raise MovingStart('no current road survey')
+
+
 def drive(token,first,policy,name,backend=Controller):
     with (capture_file(name,sync=True) as log,capture_file(name,'.scan') as beams,
           backend() as writer):
         s=frame()
-        if not owned(first,s) or math.dist((first.x,first.y,first.z),(s.x,s.y,s.z))>.32:
+        if token.endswith('-roll'):
+            policy.driver.i=rolling_position(first,s,policy.driver)
+        elif not owned(first,s) or math.dist((first.x,first.y,first.z),(s.x,s.y,s.z))>.32:
             raise ValueError('stale launch')
         prev=s.seq
         last_scan=None
         start=time.monotonic()
-        print("wall",*vars(first),"u","steer","rt","lt","hand","phase","clear","rear",file=log)
+        print("wall",*(k for k in vars(first) if k!="assist"),"u","steer","rt","lt","hand","phase","clear","rear","assist",file=log)
         generation=writer.generation
         while time.monotonic()-start<605 or policy.hill_hold or policy.physical_stop is not None:
             writer.poll()
@@ -169,6 +233,8 @@ def drive(token,first,policy,name,backend=Controller):
                 continue
             s=state(raw)
             stamp=time.monotonic()
+            if timing:
+                timing("receive",s.seq,s.dt,s.gas,s.brake,s.gear,s.centered,s.speed,time.thread_time_ns())
             if s.seq<prev or not owned(first,s) or not requested(token):
                 return 'hand'
             if generation!=writer.generation:
@@ -196,9 +262,13 @@ def drive(token,first,policy,name,backend=Controller):
                 if not requested(token):
                     return 'hand'
                 writer.submit(s.seq,stamp,(0,0,0,0),survey=True)
+            if timing:
+                timing("compute",s.seq,scan[0])
             steer,rt,lt,hand,label=policy.tick(s,first,scan,stamp-start)
             if not requested(token):
                 return 'hand'
+            if timing:
+                timing("decide",s.seq,steer,rt,lt,hand,label,time.thread_time_ns())
             if time.monotonic()-stamp>.042:
                 # Never submit a late command or claim its timestamp as fresh.
                 policy.park_interrupted()
@@ -214,16 +284,25 @@ def drive(token,first,policy,name,backend=Controller):
                 lt=0
                 ack=writer.submit(s.seq,stamp,(0,0,0,0),survey=True)
             else:
-                ack=writer.submit(s.seq,stamp,(steer,rt,lt,hand),probe)
+                turn=getattr(getattr(policy,'driver',None),'slide',None)
+                powered=bool(hand and rt and getattr(turn,'power_seq',None)==s.seq)
+                ack=writer.submit(s.seq,stamp,(steer,rt,lt,hand),probe,slide=powered)
             if probe and not (ack and policy.park_ack(s)):
                 policy.park_interrupted()
                 label='park-wait'
             # Keep legacy column numbers for local playback tools.
             print(stamp-start,*(v for k,v in vars(s).items() if k!='assist'),s.speed,
                   steer,rt,lt,hand,label,min(scan[1:10]),min(scan[-3:]),s.assist,file=log)
+            if getattr(policy,'result',None) in ('complete','fail'):
+                print('practice',policy.kind,policy.entry,policy.result,policy.fault,policy.gates,flush=True)
+                return 'arrived' if policy.result=='complete' else 'fail'
             if label=='arrived' and policy.completed:
                 return label
-            publish(token,s.seq,'recovery' if label in ('reverse','skid-stop','arrest') else policy.event)
+            event='recovery' if label in ('reverse','skid-stop','arrest') else policy.event
+            if (event=='drive' and ack and not surveyed and (rt,lt,hand)==(1.,0,0)
+                    and getattr(getattr(policy,'driver',None),'power_seq',None)==s.seq):
+                event='power'
+            publish(token,s.seq,event)
         raise ValueError('trip timeout')
 
 
@@ -250,7 +329,7 @@ def queued(pilot,s):
     return False
 
 
-def blocked_exit(net,pilot,s):
+def blocked_exit(net,pilot,s,threats=()):
     """Look through a fork for a stationary lead on a single outbound lane."""
     road,i=pilot.road,pilot.i
     world=pilot.c.world
@@ -265,8 +344,9 @@ def blocked_exit(net,pilot,s):
                  if k in net.lanes and net.lanes[k].flags&32})<2):
         return
     leads=[a for key,a in world.tracks.items() if key in world.observed and
-           not a.pedestrian and not a.police and a.stamp==world.stamp and
-           abs(a.velocity)<.45]
+           not a.pedestrian and a.stamp==world.stamp and abs(a.velocity)<.45 and
+           ((not threats and not a.police) or
+            (threats and a.police and a.pursuing and any(a is threat for threat in threats)))]
     if not leads:
         return
     j=fork
@@ -280,7 +360,9 @@ def blocked_exit(net,pilot,s):
             break
         p,f,h=road.p[station],road.f[station],road.deck[station]
         here=[a for a in leads if abs(a.pos-p)<1.65 and abs(a.height-h-.42)<1
-              and (a.heading/f).real>.94]
+              # A pursuing unit may park across the exit. For ordinary
+              # queues retain the same-direction requirement.
+              and (a.police or (a.heading/f).real>.94)]
         if here:
             # Several approach splines can terminate at the same point.
             # When every one feeds only this exit there is still just
@@ -543,10 +625,9 @@ class Trip:
                 and self.combat_loss(s,old)):
             self.stable_loss+=loss
             print('low impulse in combat',s.seq,round(loss,4),flush=True)
-        elif (limit and not self.profile.bike and s.hp>25 and s.planar>2
-                and s.seq==old.seq+1 and dt<=.065 and loss<=.4
-                and dv<.55 and abs(s.vz-old.vz)<.35 and side<.65
-                and self.scuffs+loss<=({29:1.,37:3.}[self.cruise])):
+        elif (limit and not self.profile.bike and s.hp>20 and s.planar>.5
+                and s.seq==old.seq+1 and dt<=.065 and loss<=1.
+                and dv<.55 and abs(s.vz-old.vz)<.35 and side<.65):
             # Several small losses on consecutive stable samples are
             # distinct from a single impact. Never mask a later impact.
             self.scuffs+=loss
@@ -606,9 +687,9 @@ class Trip:
                 c.update(s,self.driver.i,scan)
                 ready=(c.ready>=self.interrupted_at and c.last_scan>=self.interrupted_at
                        and c.rows and 0<=s.t-c.world.stamp<=.20)
-                if ready and self.driver.parallel_check:
-                    from terminal import evidence
-                    ready=evidence(c,s,first,self.driver.planner.waiting)['same_deck']
+                if ready and (self.driver.parallel_check or c.full_send_car):
+                    from terminal import evidence, stationary_support
+                    ready=stationary_support(evidence(c,s,first,self.driver.planner.waiting))
             if not ready or s.t-self.park_wait<.55:
                 return self.handoff(s,(0,0,0,1,'park-rest'),first)
         return self.handoff(s,(0,0,0,0,'arrived'),first)
@@ -814,8 +895,9 @@ class Trip:
         threats=interceptors(pilot.c.world,s)
         pilot.planner.threats=threats
         exit_hold=None
-        if not threats and self.changes<3 and not pilot.abort:
-            exit_hold=blocked_exit(self.net,pilot,s)
+        if (self.changes<3 and not pilot.abort and
+                (not threats or self.cruise==37 and not self.profile.bike and self.touring is None)):
+            exit_hold=blocked_exit(self.net,pilot,s,threats)
         held=pilot.hold_station
         pilot.hold_station=None
         if exit_hold and exit_hold[1] not in self.failed:
@@ -830,7 +912,7 @@ class Trip:
                 and self.profile.hoon and not self.profile.bike and self.cruise in (29,37)
                 and not self.pending and not self.rejoin and not self.return_lane
                 and not self.launch and not self.touring and not self.lift and not self.touchdown
-                and not threats and not s.air and s.hp>=60 and self.damage<.01
+                and not threats and not s.air and s.hp>=60 and self.damage-self.scuffs<.01
                 and identity(s)==identity(first) and any((s.gx,s.gy,s.gz))
                 and pilot.end-pilot.i>=20 and s.planar<=26):
             # The tracker remains failed. Keep its brake until the car
@@ -874,15 +956,18 @@ class Trip:
             # the same car reset local reservations and led to successively
             # longer trips without changing the obstruction at all.
             closed=roadblock(self.net,pilot,s,threats)
-            if (not closed and pilot.hold_station is not None and
+            if (exit_hold and pilot.hold_station is not None and
                     abs(pilot.i-pilot.hold_station)<=4 and not pilot.pause):
                 # Never swap a road while moving. Let a short queue
                 # disperse before excluding its lane from the next search.
-                if s.t-self.rest<4:
+                if not threats and s.t-self.rest<4:
                     return cmd
                 # Require a second observation after parking. A lost
                 # actor or a traffic release cancels this detour.
-                if blocked_exit(self.net,pilot,s)!=exit_hold:
+                # A new scan may have released the roadblock. Check current
+                # pursuit status and the exact fork again before rerouting.
+                fresh=interceptors(pilot.c.world,s)
+                if bool(fresh)!=bool(threats) or blocked_exit(self.net,pilot,s,fresh)!=exit_hold:
                     return cmd
                 closed=exit_hold[1]
             if self.wait_for_split(pilot,s,closed,threats):
@@ -907,8 +992,12 @@ class Trip:
             next_id=closed or next((k for k in pilot.road.ids[pilot.i+1:] if k!=root),None)
             if next_id is not None and next_id not in self.failed:
                 self.failed.add(next_id)
-                self.avoid.add(next_id)
-                self.pending=s,self.worker.submit(select,self.net,s,self.cruise,tuple(self.avoid),self.profile.bike)
+                # A police closure is temporary. Only this search excludes
+                # it. Every leg still routes to the original trip pin.
+                if not (closed and threats):
+                    self.avoid.add(next_id)
+                excluded=tuple(sorted(self.avoid | {next_id}))
+                self.pending=s,self.worker.submit(select,self.net,s,self.cruise,excluded,self.profile.bike)
                 return 0,*self.stop.step(s),'planning'
         count=len(pilot.planner.passed)
         self.event='drive'
@@ -968,6 +1057,7 @@ class ShortLaunch:
     lane: int
     original: dict
     limit: float
+    connector: tuple | None = None
 
     def landed(self,s):
         return (identity(self.origin)==identity(s) and not s.air and s.planar<.14
@@ -981,16 +1071,45 @@ class ShortLaunch:
         return (not hasattr(road,'reverse_lane') and road.end<self.limit
                 and road.goal==complex(self.origin.gx,self.origin.gy)
                 and plan['parts'][0][0]==self.lane and plan['parts'][-1]==old['parts'][-1]
+                and (self.connector is None or (len(plan['parts'])>=2
+                     and plan['parts'][1]==self.connector))
                 and plan['miss']<=old['miss'] and plan['pin']==old['pin']
                 and plan.get('access')==old['access'] and not plan.get('stop_bound')
                 and not plan.get('kerb_bound'))
 
 
+def straight_extension(net,source,start,match,parts):
+    """A nearby split can supply runout beyond a surveyed lateral move.
+
+    Require a mapped, aligned through connection. The car must still
+    settle on the sibling before the split and reselect that same exit.
+    """
+    lane=net.lanes[match.lane]
+    if (len(parts)<2 or source.flags&32 or lane.flags&32 or
+            min(source.width,lane.width)<4.5 or not 4<=match.distance<=5.5 or
+            min(source.length-start.station,lane.length-match.station)<13 or
+            abs(parts[0][2]-lane.length)>.01):
+        return False
+    key,begin,end=parts[1]
+    arm=net.lanes[key]
+    if (not arm.flags&32 or arm.flags&(128|512) or lane.id not in arm.incoming
+            or begin>.01 or end-begin<8 or arm.width<4.5):
+        return False
+    p,z,f=lane.at(lane.length)
+    for d in range(9):
+        q,h,g=arm.at(begin+d)
+        if abs(q-p-f*d)>.45 or abs(h-z)>.25 or (g/f).real<.995:
+            return False
+    return True
+
+
 def short_launch(net,s,profile,road,plan,capture,parked,current):
     """One measured forward transfer before an unusually long directed trip."""
     p,f=complex(s.x,s.y),complex(s.fx,s.fy)
+    split=profile.cruise==37 and not plan.get('access')
+    distance=abs(p-road.goal)
     if (profile.bike or profile.cruise<29 or s.planar>=.14
-            or road.end<=max(1300,2.5*abs(p-road.goal)) or hasattr(road,'reverse_lane')
+            or road.end<=max(1300,(2. if split else 2.5)*distance) or hasattr(road,'reverse_lane')
             or 'access' not in plan or plan.get('stop_bound') or plan.get('kerb_bound')
             or getattr(s,'air',True) or abs(s.fz)>.06):
         return
@@ -1010,14 +1129,19 @@ def short_launch(net,s,profile,road,plan,capture,parked,current):
     for match in starts[1:4]:
         lane=net.lanes[match.lane]
         if (lane.group!=source.group or lane.flags&(128|512) or lane.width<3 or match.angle>.1
-                or match.distance<2.5 or match.station+18>lane.length):
+                or match.distance<2.5 or match.station+(13 if split else 18)>lane.length):
             continue
         # A native route can nominate a survey, never a connecting edge.
         candidate=next(net.search(match,goals,getattr(net,'tight',set()),
                                   min(1800,limit),frontier=True),None)
-        if (not candidate or candidate[3][-1]!=plan['parts'][-1]
-                or candidate[3][0][2]<match.station+17):
+        if not candidate or candidate[3][-1]!=plan['parts'][-1]:
             continue
+        connector=None
+        if (match.station+18>lane.length or candidate[3][0][2]<match.station+17
+                or road.end<=2.5*distance):
+            if not split or not straight_extension(net,source,starts[0],match,candidate[3]):
+                continue
+            connector=candidate[3][1]
         q,z,g=lane.at(match.station+11)
         if abs(q-p)>14 or abs(z+.42-s.z)>.35 or (g/f).real<.99:
             continue
@@ -1041,7 +1165,11 @@ def short_launch(net,s,profile,road,plan,capture,parked,current):
             point,axis=steps[-1][2][-1]
             target=replace(s,x=point.real,y=point.imag,z=tile.height(point)+.42,
                            fx=axis.real,fy=axis.imag)
-            proof=ShortLaunch(s,target,key,plan,limit)
+            if connector is not None:
+                end,_,axis=lane.at(lane.length)
+                if ((end-point)/axis).real<ENTRY_TOLERANCE+.25:
+                    return
+            proof=ShortLaunch(s,target,key,plan,limit,connector)
             if not proof.accepts(*select(net,target,profile.cruise)):
                 return
         except ValueError:
@@ -1092,22 +1220,58 @@ def prepare(net,first,profile,capture,parked,current,*,shorten=True):
 
 def execute(net,req,name):
     token,epoch,seq,car,speed,bike,slide,cinematic=req[:8]
+    rolling=token.endswith("-roll")
     first=frame()
+    if os.environ.get('SILVERHAND_PHYSICS') not in (None,'street' if first.assist==6 else 'standard'):
+        raise ValueError("missing configured physics")
+    if (first.assist==6)!=token.removesuffix("-roll").endswith("-street"):
+        raise ValueError("unexpected physics owner")
     require_destination(req,(first.gx,first.gy,first.gz))
     if ((first.epoch,first.car)!=(epoch,car) or not 0<=first.seq-int(seq)<12
-            or first.planar>.25):
+            or (not rolling and first.planar>.25)):
         raise ValueError('park before requesting a ride')
+    if rolling and not rolling_pose(first.vx,first.vy,first.fx,first.fy,first.air,first.dt):
+        raise MovingStart('not moving forward')
+    if '-practice-' in token:
+        # Separate parked test only. A real marker can never be discarded.
+        from course import Course,Line
+        lab=os.environ.get('SILVERHAND_PRACTICE')
+        prefix,kind=token.removesuffix('-street').rsplit('-practice-',1)
+        if not lab or bike!='0' or rolling or not kind or not prefix:
+            return 'fail'
+        line=Line.read(Path(lab)/'line.json')
+        if not requested(token):return 'hand'
+        parked=frame()
+        if not owned(first,parked) or first.assist!=parked.assist:return 'hand'
+        require_destination(req,(parked.gx,parked.gy,parked.gz))
+        if REQUEST.read_text().split()!=req:return 'hand'
+        return drive(token,parked,Course(kind,parked,line=line),name)
     touring=None
     if not any((first.gx,first.gy,first.gz)):
-        touring,_=tour(net,first)
+        try:
+            touring,_=tour(net,first)
+        except ValueError as exc:
+            if rolling:
+                raise MovingStart(str(exc)) from exc
+            raise
     profile=Profile.parse(speed,bike,slide,cinematic)
     def parked():
         current=frame()
         return (requested(token) and not Path('cancel').exists() and not Path('alert').exists()
                 and owned(first,current) and current.planar<.2 and
                 math.hypot(first.x-current.x,first.y-current.y)<.25)
-    road,plan,entry=prepare(net,touring or first,profile,lambda ports:survey(first,name,parked,ports),
-                            parked,frame,shorten=touring is None)
+    if rolling:
+        # No stationary tiles, reverse launch or off-road manoeuvre in motion.
+        try:
+            road,plan=select(net,touring or first,profile.cruise,bike=profile.bike)
+        except ValueError as exc:
+            if not touring and not net.matches(complex(first.gx,first.gy),first.gz,9,1.65):
+                raise UnsupportedPin('no street at pin height') from exc
+            raise MovingStart(str(exc)) from exc
+        entry=None
+    else:
+        road,plan,entry=prepare(net,touring or first,profile,lambda ports:survey(first,name,parked,ports),
+                                parked,frame,shorten=touring is None)
     if road:
         print(name,token,road.end,plan['miss'],flush=True)
     if entry:
@@ -1127,9 +1291,48 @@ def execute(net,req,name):
             return 'hand'
         current=frame()
         require_destination(req,(current.gx,current.gy,current.gz))
-        if not owned(first,current) or current.planar>.25:
+        if rolling:
+            if not observe_start(req,first,policy.driver) or REQUEST.read_text().split()!=req:
+                return 'hand'
+        elif not owned(first,current) or current.planar>.25:
             raise ValueError('stale trip before arm')
         return drive(token,first,policy,name)
+
+
+def nearby_approach(net,s,p):
+    """Suggest a new map click, never move the accepted destination.
+
+    Limit the parked search to same-level, inbound, trackable approaches
+    from the current lane. A graph match cannot establish live clearance.
+    """
+    heading=complex(s.fx,s.fy)
+    if not .85<=abs(heading)<=1.05:
+        return
+    starts=net.matches(complex(s.x,s.y),s.z-.42,3.,1.25,heading)
+    if not starts:
+        return
+    goals=[]
+    for m in net.matches(p,s.gz,60,.85):
+        lane=net.lanes[m.lane]
+        if (lane.flags&(32|128|512) or not 8<=m.station<=lane.length-8
+                or lane.width<4.5 or m.distance<=6):
+            continue
+        goals.append(m)
+    if not goals:
+        return
+    # Test at most two projections. A blocked turn or disconnected
+    # destination must not be presented as a nearby approach.
+    for m in goals[:2]:
+        q,z,f=net.lanes[m.lane].at(m.station)
+        candidate=replace(s,gx=q.real,gy=q.imag,gz=z)
+        from routes import alternatives
+        result=next(alternatives(net,candidate,22,budget=2200,retry=False),None)
+        if not result or result[1]['parts'][-1][0]!=m.lane or result[1]['miss']>.05:
+            continue
+        delta=q-p
+        direction=('E','NE','N','NW','W','SW','S','SE')[round(math.atan2(
+            delta.imag,delta.real)*4/math.pi)%8]
+        return 'near'+direction+str(round(abs(delta)))
 
 
 def pin_hint(net,s):
@@ -1153,8 +1356,25 @@ def pin_hint(net,s):
                 all(m.station<.25 and not net.prev.get(m.lane)
                     and not net.lanes[m.lane].incoming for m in close)):
             return 'outbound'
+        # The shortest nominal chain can itself require an infeasible
+        # hairpin. Report that while parked, without changing the pin or
+        # overriding descent, directional-access or swept support checks.
+        direct=abs(p-complex(s.x,s.y))
+        if 150<direct<1200 and getattr(net,'tight',None):
+            starts=net.matches(complex(s.x,s.y),s.z-.42,4,1.25,complex(s.fx,s.fy))
+            strict=[m for m in close if m.distance<=3.55]
+            if len(starts)==1 and strict:
+                paths=list(net.search(starts[0],strict,(),4200,frontier=True))
+                if paths and all(cost>max(2500,3*direct) and any(
+                        key in net.tight for key,_,_ in parts) for _,_,cost,parts in paths):
+                    return 'detour'
         return
     nearest=min(roads,key=lambda m:m.distance,default=None)
+    if nearest and nearest.distance<=4 and abs(nearest.dz)>1.65:
+        return 'above' if nearest.dz<0 else 'below'
+    suggestion=nearby_approach(net,s,p)
+    if suggestion:
+        return suggestion
     if nearest and nearest.dz<-4:
         return 'above'
     if nearest and nearest.dz>4:
@@ -1206,8 +1426,13 @@ def serve():
             continue
         last=req[0]
         name='logs/'+str(time.time_ns()) if Path('recording').is_file() else None
+        if os.getenv('SILVERHAND_EVIDENCE'):
+            name=str(Path(os.environ['SILVERHAND_EVIDENCE'])/str(time.time_ns()))
         try:
             result=execute(net,req,name)
+        except MovingStart as exc:
+            result='align'
+            print(str(exc),flush=True)
         except UnsupportedPin:
             result='offroad'
             print('no nearby goal on destination level',flush=True)

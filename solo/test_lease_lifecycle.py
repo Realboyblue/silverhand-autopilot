@@ -57,7 +57,7 @@ class Rig:
         self.output = []
         self.veto = None
 
-    def run(self, *steps):
+    def run(self, *steps, initial=None, token='trip'):
         clock = SimpleNamespace(monotonic=lambda: self.ms/1000,
                                 time=lambda: 10000+self.ms/1000, sleep=lambda _: None)
         steps = iter(steps)
@@ -65,10 +65,10 @@ class Rig:
         with TemporaryDirectory() as tmp, server, client:
             root = Path(tmp)
             current = root/'frame'
-            current.write_text(frame(1))
+            current.write_text(initial or frame(1))
             os.utime(current, (10000, 10000))
             request = root/'request'
-            request.write_bytes(b'trip 1 1 car 37 0 1 1 100 0 7 trip')
+            request.write_text(f'{token} 1 1 car 37 0 1 1 100 0 7 {token}')
             (root/'end').write_text('20000')
             (root/'js0').touch()
 
@@ -116,6 +116,22 @@ class Rig:
 
 
 class LeaseLifecycle(unittest.TestCase):
+    def test_moving_arm_requires_explicit_forward_roll(self):
+        rig=Rig().run(tick(30,2,'0',v=11),initial=frame(1,v=11),token='trip-roll')
+        self.assertEqual(rig.messages,[b'armed'])
+        self.assertEqual(rig.output,[(30,GAS)])
+        with self.assertRaisesRegex(ValueError,'park first'):
+            Rig().run(initial=frame(1,v=11))
+        for pose in (dict(v=-11),dict(air=1),dict(dt=.12),dict(pin=CLEAR),dict(car='other')):
+            rig=Rig()
+            with self.subTest(pose=pose),self.assertRaises(ValueError):
+                rig.run(initial=frame(1,**pose),token='trip-roll')
+            self.assertEqual(rig.messages,[])
+        rig=Rig()
+        with self.assertRaisesRegex(ValueError,'manual'):
+            rig.run(tick(30,2,'0',v=11,manual='host'),initial=frame(1,v=11),token='trip-roll')
+        self.assertFalse(rig.output)
+
     def test_live_slow_frames_keep_trip_only(self):
         # Irregular fresh observations cross two motion expiry windows.
         times=(135,185,165,140,270,370)

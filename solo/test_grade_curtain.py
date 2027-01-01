@@ -90,7 +90,7 @@ CName={new=function(g)
     groups[g]=true
     return g
 end}
-local counts,mode
+local counts,mode,asphalt
 local function bumper(hash,x)
     local entity={GetEntityID=function() return {hash=hash} end}
     return true,{position={x=x,y=0},GetHitEntity=function() return entity end}
@@ -98,6 +98,17 @@ end
 local grade=0
 local sq={SyncRaycastByCollisionGroup=function(_,a,b,g)
     assert(groups[g])
+    if asphalt and g=='Static' then
+        if a.x==58 and b.x==280 then
+            return true,{position={x=100,y=a.y,z=asphalt=='roof' and .7 or 0},normal={z=asphalt=='wall' and .1 or 1}}
+        end
+        if a.x==106 and a.x==b.x and asphalt=='ledge' then return false end
+        if a.x==96 and b.x==106 and asphalt=='post' then return true,{} end
+        if a.x==2.85 and b.x==280 then return false end
+    end
+    if asphalt=='ped' and g=='Character' and a.x==58 and b.x==280 then
+        return true,{position={x=79,y=0,z=0},normal={z=1}}
+    end
     if a.x==b.x and a.y==b.y then
         return true,{position={z=a.x*grade},normal={z=1}}
     end
@@ -114,7 +125,7 @@ local sq={SyncRaycastByCollisionGroup=function(_,a,b,g)
         if expectedAim then assert(math.abs(b.y-a.y-expectedAim*(b.x-a.x))<1e-6) end
         counts=counts+1
         local extra=a.x<4
-        local slope=extra and grade or .0244
+        local slope=extra and grade or (asphalt and -.011 or .0244)
         assert(math.abs(b.z-1.1-280*slope)<1e-6)
         if g=='Static' then
             return true,{position={x=extra and 107 or 172,y=0}}
@@ -135,7 +146,7 @@ function write(key,line)
 end
 local function probe()
     counts,groups=0,{}
-    scan({GetEntityID=function() return {hash=13} end},{x=0,y=0,z=.42},{x=1,y=0,z=.0244})
+    scan({GetEntityID=function() return {hash=13} end},{x=0,y=0,z=.42},{x=1,y=0,z=asphalt and -.011 or .0244})
     assert(groups.Static and groups.Terrain and groups.Vehicle and groups.Character)
     assert(#payload==(expectedAim and 36 or 35))
     if expectedAim then assert(math.abs(payload[33]-expectedAim)<1e-7) end
@@ -144,6 +155,10 @@ probe()
 assert(counts==49 and payload[31]==2987654321 and payload[32]==172)
 mountedSurvey,expectedAim=true,.02
 centreline={epoch=1,stamp=0,token=sprint.token,{x=115,y=2,z=0,fx=1,fy=.02}}
+probe()
+centreline={epoch=1,stamp=0,token=sprint.token,
+    {x=5,y=-2,z=0,fx=1,fy=0},{x=115,y=-.9,z=0,fx=1,fy=.023}}
+expectedAim=.01
 probe()
 centreline.token,expectedAim=1,nil
 probe()
@@ -159,4 +174,13 @@ for _,case in ipairs({'foreign','missing','blocked','far','self'}) do
     probe()
     assert(payload[32]==(case=='self' and 107 or 58))
 end
+mode,grade=nil,0
+for _,case in ipairs({'roof','wall','ledge','post','ped','road'}) do
+    asphalt=case
+    probe()
+    assert(payload[32]==(case=='road' and 300 or case=='ped' and 79 or 100),case)
+end
+passingSurvey=false
+probe()
+assert(payload[32]==100)
 """)

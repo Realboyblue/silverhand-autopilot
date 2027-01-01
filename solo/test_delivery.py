@@ -75,6 +75,8 @@ end
 assert(activeAssist('41')==2 and activeAssist('40')==nil)
 r.profile='rush'
 assert(activeAssist('41')==4)
+r.profile='send'
+assert(activeAssist('41')==5)
 r.profile='unknown'
 assert(activeAssist('41')==nil)
 r.profile='arcade'
@@ -86,21 +88,34 @@ r.vehicleId,active='41',false
 assert(activeAssist('41')==nil)
 """)
 
+    def test_snapshot_requires_agreement_and_does_not_read_through_off(self):
+        raw=b'27 epoch car 1 .04 0 0 .42 20 0 0 1 0 0 100 1 0 2 1 0 1800 5 6 7 27'
+        new=raw.replace(b'27',b'28')
+        with TemporaryDirectory() as d, (Path(d)/'f').open('wb') as disk, patch.object(transport,'FRAME') as frame:
+            stream=frame.open.return_value.__enter__.return_value
+            stream.fileno.return_value=disk.fileno()
+            stream.read.side_effect=[raw,new,new]
+            self.assertEqual(transport.read_frame(live=True)[0],'28')
+            for samples in ([raw,b'OFF 3',new,new], [raw,b'',new,new], [raw,new]*20):
+                stream.read.side_effect=samples
+                with self.assertRaises(ValueError):
+                    transport.read_frame(live=True)
+
     def test_optional_field_and_echo(self):
         prefix='27 epoch car 1 .04 0 0 .42 20 0 0 1 0 0 100 1 0 2 1 0 1800 5 6 7 '
         with TemporaryDirectory() as d, patch.object(transport,'FRAME',Path(d)/'frame'):
-            for suffix,code in [('27',0),('1 27',1),('2 27',2),('3 27',3),('4 27',4)]:
+            for suffix,code in [('27',0),('1 27',1),('2 27',2),('3 27',3),('5 27',5),('6 27',6),('4 27',4)]:
                 transport.FRAME.write_text(prefix+suffix)
                 frame=drive.state(transport.read_frame(live=True))
                 self.assertEqual(drive.identity(frame),('epoch','car',5,6,7))
                 self.assertEqual(frame.assist,code)
-            for invalid in ('2 26','5 27','nan 27','1 1 27'):
+            for invalid in ('2 26','7 27','nan 27','1 1 27'):
                 transport.FRAME.write_text(prefix+invalid)
                 with self.assertRaises(ValueError):
                     transport.read_frame(live=True)
         new=replace(frame,seq=28,t=1.04,vx=20.36)
         self.assertAlmostEqual(powered_response(new,frame),9)
-        for changes in (dict(assist=0),dict(assist=1),dict(air=1),dict(gear=3),
+        for changes in (dict(assist=0),dict(assist=6),dict(assist=1),dict(air=1),dict(gear=3),
                         dict(seq=29),dict(t=1.09),dict(hp=99),dict(brake=.4)):
             self.assertEqual(powered_response(replace(new,**changes),frame),5.)
 

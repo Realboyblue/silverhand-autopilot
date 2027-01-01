@@ -1,5 +1,11 @@
 # Engineering handoff
 
+## Alpha 8
+
+Keep the full release pair together for supervised Hoon testing. Use Vehicle Dynamics Beta 2 on Street. Start the virtual pad before launching the game with `standby.py`. Run `python3 -B test_standby.py` in addition to the main test suite. Confirm neutral controls after leaving a trip. Record a start refusal separately from a moving trip and a missed stop. Keep the previous host and its CET script together when rolling back. Disable Vehicle Dynamics for Alpha 7.
+
+## Earlier releases
+
 ## Public experimental alpha
 
 [Silverhand Autonomous Driver](https://www.nexusmods.com/cyberpunk2077/mods/42838) uses the alpha.7 driver. Nexus file 197906 matched the tagged ZIP after download. The six description links and the rendered emphasis were checked after correcting two broken tags. SHA-256 `0dad859c5528b982cfb2eea62989be906b579771a4bf0c89ae4e32569c7e176e`. The earlier private archive differs in documentation and licensing only. Keep the two separate. The graph remains user supplied. Keep future test packages private until independently validated. Preserve previous downloads and rollback packages.

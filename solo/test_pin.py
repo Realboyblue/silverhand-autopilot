@@ -188,3 +188,58 @@ hp=0
 advance(.270)
 assert(not valid and off==3)
 """)
+
+class PowerAdvice(unittest.TestCase):
+    def test_only_one_fresh_full_send_frame(self):
+        code=(Path(__file__).parent/'trip.lua').read_text().split("listen('onUpdate'",1)[0]
+        CombatMarker.execute(self,"""
+function listen() end
+function registerHotkey() end
+Game={GetPlayer=function() return {IsInCombat=function() return true end} end}
+""" + code + """
+valid=true;vehicle=13;observedCar='13';active=true;token='run'
+tripEpoch=1;epoch=1;seq=50;lastAck=48;tripProfile='Full Send';handling='rush'
+threat=true;clock=2;lastMotion={epoch=1,dt=.03,sampled=2}
+local line='run 49 power run'
+io.open=function() return {read=function() return line end,close=function() end} end
+os.clock=function() return clock end
+feedback()
+assert(api.powerRoom('13') and not api.powerRoom('14'))
+tripProfile='Precision';assert(not api.powerRoom('13'));tripProfile='Full Send'
+clock=2.020;assert(not api.powerRoom('13'))
+seq=51;lastMotion.sampled=clock;feedback();assert(not api.powerRoom('13'))
+line='run 50 power run';lastMotion.dt=.09;feedback();assert(not api.powerRoom('13'))
+seq=52;line='run 51 power run';lastMotion.dt=.03;feedback();assert(api.powerRoom('13'))
+active=false;assert(not api.powerRoom('13'))
+""")
+
+class FramePublication(unittest.TestCase):
+    def test_new_frame_replaces_one_line_and_revocation_truncates(self):
+        production=(Path(__file__).resolve().parents[1]/'independent'/'observer.lua').read_text().split('-- Opt in')[0]
+        CombatMarker.execute(self,production+"""
+local original=io.open
+local disk,opens=nil,0
+io.open=function(name,mode)
+    assert(name=='frame')
+    if mode=='w' then disk='' else assert(mode=='r+' and disk and #disk>0) end
+    local pending
+    return {write=function(_,line,extra)
+        assert(not pending)
+        pending=line..(extra or '')
+        if mode=='r+' then assert(#disk>0 and #pending==767) end
+        return true
+    end,close=function()
+        disk=pending..disk:sub(#pending+1)
+        opens=opens+1
+        return true
+    end}
+end
+write('frame','OFF 1')
+write('frame','65 sample with optional info 65')
+write('frame','66 short 66')
+assert(disk:match('^66 short 66%s+$'))
+assert(not pcall(write,'frame','67 '..string.rep('x',800)))
+write('frame','OFF 2')
+assert(disk=='OFF 2\\n' and opens==4)
+io.open=original
+""")

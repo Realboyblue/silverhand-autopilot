@@ -240,7 +240,14 @@ class Corridor:
         r=self.road
         return (self.sprint and s.speed>=18 and not self.parking
                 and self.end-i>99 and hasattr(r,'deck') and abs(s.fz)<.06
-                and (not hasattr(r,'junction') or r.junction[i]>99)
+                and (not hasattr(r,'junction') or r.junction[i]>99 or
+                     # Measure the far side *before* an open straight
+                     # crossing. Do not drop to the short scan for the
+                     # whole approach. A survey grants no right of way.
+                     (self.full_send_car and self.flat_out and not self.world.tracks
+                      and not self.hits and not self.transient and not self.crests
+                      and not s.air and self.end-i>164 and abs(s.fz)<.035
+                      and max(map(abs,r.k[i:i+125]))<.004))
                 and max(map(abs,r.k[i:i+100]))<.006)
 
     def visible(self,s):
